@@ -6,6 +6,7 @@ import '../../core/format.dart';
 import '../../data/food_models.dart';
 import '../../state/food_controller.dart';
 import '../../widgets/common.dart';
+import '../../widgets/food_widgets.dart';
 
 const TextStyle _dlgInputStyle = TextStyle(
   fontFamily: 'Tajawal',

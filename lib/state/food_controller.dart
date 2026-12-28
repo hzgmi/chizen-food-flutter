@@ -139,7 +139,7 @@ class FoodController extends ChangeNotifier {
         .toList(growable: false);
   }
 
-  double? averageCityFee {
+  double? get averageCityFee {
     if (cities.isEmpty) return null;
     final sum = cities.fold<double>(0, (p, c) => p + c.fee);
     return sum / cities.length;
@@ -538,7 +538,7 @@ class FoodController extends ChangeNotifier {
     Future<FoodActionResult> Function() fn,
   ) async {
     if (_busy.contains(key)) {
-      return const FoodActionResult.fail('العملية قيد التنفيذ — انتظر لحظة');
+      return FoodActionResult.fail('العملية قيد التنفيذ — انتظر لحظة');
     }
     _busy.add(key);
     _notify();
@@ -554,7 +554,8 @@ class FoodController extends ChangeNotifier {
     return res;
   }
 
-  FoodActionResult _noAuth() => const FoodActionResult.fail('انتهت الجلسة — سجّل الدخول مجدداً');
+  FoodActionResult _noAuth() =>
+      FoodActionResult.fail('انتهت الجلسة — سجّل الدخول مجدداً');
 
   Future<FoodActionResult> addDriver({
     required String name,
