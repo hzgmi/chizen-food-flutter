@@ -1,0 +1,164 @@
+name: Build Windows Desktop
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Windows desktop installer (Food)
+    runs-on: windows-2022
+    timeout-minutes: 75
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.29.3'
+          channel: stable
+          cache: true
+
+      - name: Flutter version
+        run: flutter --version
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      # مهم: تعطيل EventChannel في firebase_auth (سبب الانهيار الصامت على ويندوز)
+      - name: Disable firebase_auth Windows EventChannels
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & "$env:GITHUB_WORKSPACE\.github\scripts\patch_auth_eventchannels.ps1"
+
+      - name: Check mirror token
+        shell: pwsh
+        env:
+          PUBLIC_REPO_TOKEN: ${{ secrets.PUBLIC_REPO_TOKEN }}
+        run: |
+          if ($env:PUBLIC_REPO_TOKEN) { "HAS_MIRROR=1" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+          else { "HAS_MIRROR=0" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+
+      - name: Analyze (non-blocking)
+        continue-on-error: true
+        run: flutter analyze --no-fatal-infos
+
+      - name: Set up MSVC toolchain
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Patch Firebase SDK Snappy for non-AVX/BMI2 CPUs
+        shell: pwsh
+        run: |
+          & "$env:GITHUB_WORKSPACE\.github\scripts\patch_firebase_windows.ps1"
+
+      - name: Build Windows release
+        run: flutter build windows --release
+
+      - name: Patch Windows GLES2 blit fallback for older GPUs
+        shell: pwsh
+        run: |
+          & "$env:GITHUB_WORKSPACE\.github\scripts\patch_windows_gles2_blit.ps1"
+
+      - name: Stage app files
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path "build\windows" -Recurse -Filter "CHIZENFood.exe" |
+            Where-Object { $_.FullName -like "*\Release\*" } |
+            Select-Object -First 1
+          if (-not $exe) { throw "CHIZENFood.exe not found in build output" }
+          $releaseDir = $exe.Directory.FullName
+          Write-Host "Release dir: $releaseDir"
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Get-ChildItem -Path $releaseDir -Force | Copy-Item -Destination dist -Recurse -Force
+          Get-ChildItem dist
+
+      - name: Build installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $candidates = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "${env:ProgramFiles}\Inno Setup 6\ISCC.exe"
+          )
+          $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) { throw "ISCC.exe not found" }
+          & $iscc "installer\chizen-food.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
+          $setup = "installer-output\CHIZEN-Food-Setup-1.0.0.exe"
+          if (-not (Test-Path $setup)) { throw "Installer not found: $setup" }
+          Compress-Archive -Path "dist\*" -DestinationPath "installer-output\CHIZEN-Food-1.0.0-windows-portable.zip" -Force
+          Get-ChildItem installer-output
+
+      - name: Upload installer artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: chizen-food-windows-1.0.0
+          path: |
+            installer-output/CHIZEN-Food-Setup-1.0.0.exe
+            installer-output/CHIZEN-Food-1.0.0-windows-portable.zip
+          retention-days: 30
+
+      - name: Publish GitHub Release (Windows)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0-food-windows
+          name: CHIZEN Food 1.0.0 — Windows Desktop
+          make_latest: false
+          fail_on_unmatched_files: true
+          body: |
+            🍔 **CHIZEN Food 1.0.0 — ويندوز (64-bit)** — تطبيق إدارة توصيل شيزن فود.
+
+            - `CHIZEN-Food-Setup-1.0.0.exe` — ملف التثبيت (يُنشئ اختصاراً على سطح المكتب).
+            - `CHIZEN-Food-1.0.0-windows-portable.zip` — نسخة محمولة (فك الضغط وشغّل `CHIZENFood.exe`).
+
+            المزايا:
+            - قائمة السواقين: إضافة / تعديل / إيقاف / حذف / بحث، مع استيراد مندوبي التوصيل الحاليين (`delivery_mgr`) من قاعدة CHIZEN.
+            - المدن: مناطق عدن العشر من `config/pickup_areas` (البريقة، كريتر، المنصورة، الشيخ عثمان، خور مكسر، المعلا، دار سعد، التواهي، الشعب، المدينة).
+            - تعيين سواقين لكل مدينة مع مبلغ توصيل خاص لكل سواق في كل مدينة.
+            - تعديل سعر توصيل المدينة للعميل (`foodShippingFee`) ويُحفظ مباشرة في إعدادات المتجر.
+            - لوحة رئيسية بإحصائيات التغطية، وسجل نشاط لكل التغييرات.
+
+            ملاحظات:
+            - الدخول بحسابات Firebase الحالية: المدير العام (`super_admin`) أو مدير التوصيل (`delivery_mgr`).
+            - البيانات تُحفظ في Firestore (`cheezan-app`): `config/food_delivery` + تحديث `config/pickup_areas`.
+            - النظام RTL بالكامل بخط Tajawal، ومتوافق مع الشاشات الصغيرة.
+            - عند أول تشغيل قد يظهر تحذير SmartScreen — اختر «مزيد من المعلومات ← تشغيل على أي حال».
+            - سجل التشخيص (عند أي مشكلة): `%LOCALAPPDATA%\CHIZENFood\diag.log`
+          files: |
+            installer-output/CHIZEN-Food-Setup-1.0.0.exe
+            installer-output/CHIZEN-Food-1.0.0-windows-portable.zip
+
+      - name: Mirror Windows files to public downloads repo
+        if: env.HAS_MIRROR == '1'
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: hzgmi/chizen-downloads
+          token: ${{ secrets.PUBLIC_REPO_TOKEN }}
+          tag_name: v1.0.0-food-windows
+          name: CHIZEN Food 1.0.0 — Windows Desktop
+          make_latest: false
+          fail_on_unmatched_files: true
+          body: |
+            🍔 **CHIZEN Food 1.0.0 — ويندوز (64-bit)** — تطبيق إدارة توصيل شيزن فود.
+
+            - `CHIZEN-Food-Setup-1.0.0.exe` — ملف التثبيت (يُنشئ اختصاراً على سطح المكتب).
+            - `CHIZEN-Food-1.0.0-windows-portable.zip` — نسخة محمولة (فك الضغط وشغّل `CHIZENFood.exe`).
+
+            ملاحظات:
+            - الدخول: حسابات CHIZEN الحالية — المدير العام (`super_admin`) أو مدير التوصيل (`delivery_mgr`).
+            - البيانات في Firestore `cheezan-app` (`config/food_delivery` + `config/pickup_areas`).
+            - سجل التشخيص: `%LOCALAPPDATA%\CHIZENFood\diag.log`
+          files: |
+            installer-output/CHIZEN-Food-Setup-1.0.0.exe
+            installer-output/CHIZEN-Food-1.0.0-windows-portable.zip
