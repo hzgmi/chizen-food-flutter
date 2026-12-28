@@ -429,6 +429,9 @@ class FoodService {
       draft.log.removeRange(maxLogEntries, draft.log.length);
     }
 
+    // بدون merge: استبدال المستند كاملاً حتى تُحذف فعلياً مفاتيح
+    // `assignments` للمناطق التي لم يعد فيها سواقون (merge لا يحذف
+    // المفاتيح المتداخلة داخل الخرائط).
     batch.set(
       foodRef,
       <String, dynamic>{
@@ -446,7 +449,6 @@ class FoodService {
         'updatedByRole': actor.role,
         'updatedByUid': actor.uid,
       },
-      SetOptions(merge: true),
     );
 
     batch.set(

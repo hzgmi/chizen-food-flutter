@@ -1,7 +1,7 @@
 name: chizen_food
 description: "CHIZEN Food — تطبيق منفصل لإدارة سواقين توصيل شيزن فود وتعيينهم على مناطق عدن ومبالغ التوصيل (Flutter + Firebase)"
 publish_to: "none"
-version: 1.0.1+2
+version: 1.0.2+3
 
 environment:
   sdk: ">=3.5.0 <4.0.0"
