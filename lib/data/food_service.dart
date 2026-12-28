@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../core/diag.dart';
 import '../core/format.dart';
 import 'firebase_bootstrap.dart';
 import 'food_models.dart';
@@ -372,28 +373,42 @@ class FoodService {
     return '${prefix}_$t$r';
   }
 
+  /// قراءة المستندين ثم تطبيق التعديل داخل `WriteBatch` (بدون
+  /// `runTransaction` — معاملة Firestore الأصلية تُسقط تطبيق ويندوز لأن
+  /// إضافة cloud_firestore تعيد ضبط إعدادات نسخة Firestore المشغّلة).
   Future<FoodActionResult> _run(
-    Future<FoodActionResult> Function(_FoodDraft draft, Transaction tx) fn,
+    Future<FoodActionResult> Function(
+      _FoodDraft draft,
+      WriteBatch batch,
+      DocumentSnapshot<Map<String, dynamic>> pickupSnap,
+    ) fn,
   ) async {
     try {
-      return await db.runTransaction<FoodActionResult>(
-        (tx) async {
-          final snap = await tx.get(foodRef);
-          final draft = _FoodDraft.fromData(
-            FoodData.fromDoc(snap.data()),
-          );
-          return await fn(draft, tx);
-        },
-        timeout: const Duration(seconds: 25),
-      );
+      Diag.trace('mut: read start');
+      final results = await Future.wait<DocumentSnapshot<Map<String, dynamic>>>([
+        foodRef.get(),
+        pickupRef.get(),
+      ]);
+      final draft = _FoodDraft.fromData(FoodData.fromDoc(results[0].data()));
+      final batch = db.batch();
+      final result = await fn(draft, batch, results[1]);
+      if (!result.isOk) {
+        Diag.trace('mut: aborted ${result.error}');
+        return result;
+      }
+      Diag.trace('mut: commit start drivers=${draft.drivers.length}');
+      await batch.commit();
+      Diag.trace('mut: commit ok');
+      return result;
     } catch (e) {
+      Diag.trace('mut: error $e');
       return FoodActionResult.fail(friendlyError(e));
     }
   }
 
   /// يضيف سجل النشاط داخل المستند ثم يكتب المستند + `activity_log` معاً.
   void _commit(
-    Transaction tx,
+    WriteBatch batch,
     _FoodDraft draft,
     AccountProfile actor, {
     required String action,
@@ -414,7 +429,7 @@ class FoodService {
       draft.log.removeRange(maxLogEntries, draft.log.length);
     }
 
-    tx.set(
+    batch.set(
       foodRef,
       <String, dynamic>{
         'schema': 1,
@@ -434,7 +449,7 @@ class FoodService {
       SetOptions(merge: true),
     );
 
-    tx.set(
+    batch.set(
       db.collection('activity_log').doc(),
       <String, dynamic>{
         'type': 'food_delivery',
@@ -474,7 +489,7 @@ class FoodService {
       return Future.value(FoodActionResult.fail('أدخل رقم هاتف صحيحاً للسواق'));
     }
 
-    return _run((draft, tx) async {
+    return _run((draft, batch, _pickup) async {
       final dup = draft.drivers.any((d) => phoneKey(d.phone) == pk && pk.isNotEmpty);
       if (dup) {
         return FoodActionResult.fail('يوجد سواق مسجّل بنفس رقم الهاتف ($cleanPhone)');
@@ -493,7 +508,7 @@ class FoodService {
       );
       draft.drivers.add(driver);
       _commit(
-        tx,
+        batch,
         draft,
         actor,
         action: FoodActions.driverAdded,
@@ -533,7 +548,7 @@ class FoodService {
       return Future.value(FoodActionResult.fail('أدخل رقم هاتف صحيحاً للسواق'));
     }
 
-    return _run((draft, tx) async {
+    return _run((draft, batch, _pickup) async {
       final idx = draft.drivers.indexWhere((d) => d.id == driverId);
       if (idx < 0) {
         return FoodActionResult.fail('السواق غير موجود — ربما حُذف من جهاز آخر');
@@ -555,7 +570,7 @@ class FoodService {
       );
       draft.drivers[idx] = updated;
       _commit(
-        tx,
+        batch,
         draft,
         actor,
         action: FoodActions.driverUpdated,
@@ -583,7 +598,7 @@ class FoodService {
     String driverId,
     bool active,
   ) {
-    return _run((draft, tx) async {
+    return _run((draft, batch, _pickup) async {
       final idx = draft.drivers.indexWhere((d) => d.id == driverId);
       if (idx < 0) {
         return FoodActionResult.fail('السواق غير موجود — ربما حُذف من جهاز آخر');
@@ -597,7 +612,7 @@ class FoodService {
         updatedAt: DateTime.now().millisecondsSinceEpoch,
       );
       _commit(
-        tx,
+        batch,
         draft,
         actor,
         action: active ? FoodActions.driverActivated : FoodActions.driverDeactivated,
@@ -619,7 +634,7 @@ class FoodService {
   }
 
   Future<FoodActionResult> deleteDriver(AccountProfile actor, String driverId) {
-    return _run((draft, tx) async {
+    return _run((draft, batch, _pickup) async {
       final idx = draft.drivers.indexWhere((d) => d.id == driverId);
       if (idx < 0) {
         return FoodActionResult.fail('السواق غير موجود — ربما حُذف من جهاز آخر');
@@ -635,7 +650,7 @@ class FoodService {
         if (list.isEmpty) draft.assignments.remove(city);
       }
       _commit(
-        tx,
+        batch,
         draft,
         actor,
         action: FoodActions.driverDeleted,
@@ -666,7 +681,7 @@ class FoodService {
     if (candidates.isEmpty) {
       return Future.value(FoodActionResult.fail('اختر مندوباً واحداً على الأقل للاستيراد'));
     }
-    return _run((draft, tx) async {
+    return _run((draft, batch, _pickup) async {
       final knownUids = draft.drivers
           .map((d) => d.sourceUid.trim())
           .where((s) => s.isNotEmpty)
@@ -706,7 +721,7 @@ class FoodService {
         return FoodActionResult.fail('كل المندوبين المحددين موجودون مسبقاً في قائمة السواقين');
       }
       _commit(
-        tx,
+        batch,
         draft,
         actor,
         action: FoodActions.driversImported,
@@ -738,7 +753,7 @@ class FoodService {
       return Future.value(FoodActionResult.fail('اختر المدينة أولاً'));
     }
     final amt = amount < 0 ? 0.0 : amount;
-    return _run((draft, tx) async {
+    return _run((draft, batch, _pickup) async {
       final driverIdx = draft.drivers.indexWhere((d) => d.id == driverId);
       if (driverIdx < 0) {
         return FoodActionResult.fail('السواق غير موجود — اختر سواقاً من القائمة');
@@ -761,7 +776,7 @@ class FoodService {
         ),
       );
       _commit(
-        tx,
+        batch,
         draft,
         actor,
         action: FoodActions.driverAssigned,
@@ -788,7 +803,7 @@ class FoodService {
   }) {
     final cleanCity = city.trim();
     final amt = amount < 0 ? 0.0 : amount;
-    return _run((draft, tx) async {
+    return _run((draft, batch, _pickup) async {
       final list = draft.assignments[cleanCity];
       if (list == null) {
         return FoodActionResult.fail('لا يوجد تعيينات على منطقة «$cleanCity»');
@@ -807,7 +822,7 @@ class FoodService {
         updatedAt: DateTime.now().millisecondsSinceEpoch,
       );
       _commit(
-        tx,
+        batch,
         draft,
         actor,
         action: FoodActions.assignmentUpdated,
@@ -833,7 +848,7 @@ class FoodService {
     required String driverId,
   }) {
     final cleanCity = city.trim();
-    return _run((draft, tx) async {
+    return _run((draft, batch, _pickup) async {
       final list = draft.assignments[cleanCity];
       if (list == null) {
         return FoodActionResult.fail('لا يوجد تعيينات على منطقة «$cleanCity»');
@@ -846,7 +861,7 @@ class FoodService {
       final removed = list.removeAt(idx);
       if (list.isEmpty) draft.assignments.remove(cleanCity);
       _commit(
-        tx,
+        batch,
         draft,
         actor,
         action: FoodActions.assignmentRemoved,
@@ -877,8 +892,7 @@ class FoodService {
     if (cleanCity.isEmpty) {
       return Future.value(FoodActionResult.fail('المدينة غير محددة'));
     }
-    return _run((draft, tx) async {
-      final pickupSnap = await tx.get(pickupRef);
+    return _run((draft, batch, pickupSnap) async {
       if (!pickupSnap.exists) {
         return FoodActionResult.fail('إعدادات مناطق التوصيل غير موجودة في قاعدة البيانات');
       }
@@ -915,7 +929,7 @@ class FoodService {
         return FoodActionResult.fail('سعر التوصيل لم يتغير');
       }
 
-      tx.set(
+      batch.set(
         pickupRef,
         <String, dynamic>{
           'aden': updatedAden,
@@ -925,7 +939,7 @@ class FoodService {
       );
 
       _commit(
-        tx,
+        batch,
         draft,
         actor,
         action: FoodActions.cityFeeUpdated,
@@ -951,7 +965,7 @@ String _nameOfDriver(_FoodDraft draft, String driverId) {
   return 'السواق';
 }
 
-/// نسخة عمل قابلة للتعديل من محتوى `config/food_delivery` داخل المعاملة.
+/// نسخة عمل قابلة للتعديل من محتوى `config/food_delivery` قبل الكتابة بـ`WriteBatch`.
 class _FoodDraft {
   _FoodDraft({
     required this.drivers,
