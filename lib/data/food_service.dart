@@ -958,6 +958,55 @@ class FoodService {
       );
     });
   }
+
+  // ───────────────────────── إدارة شيزن فود (للمدير العام) ─────────────────────────
+
+  /// قراءة مستند إعدادات من `config/{docName}` (مثل `food_banners`،
+  /// `food_restaurants`، `pickup_areas`). تُرجع خريطة فارغة إذا لم يوجد.
+  Future<Map<String, dynamic>> fetchConfig(String docName) async {
+    final snap = await db.collection('config').doc(docName).get();
+    if (!snap.exists) return <String, dynamic>{};
+    return Map<String, dynamic>.from(snap.data() ?? const <String, dynamic>{});
+  }
+
+  /// حفظ قائمة داخل `config/{docName}` بالحقل `list` مع دمج بقية الحقول.
+  Future<String?> saveConfigList(
+    String docName,
+    List<Map<String, dynamic>> list,
+  ) async {
+    try {
+      await db.collection('config').doc(docName).set(
+        <String, dynamic>{
+          'list': list,
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+      return null;
+    } catch (e) {
+      return 'فشل حفظ البيانات: ${friendlyError(e)}';
+    }
+  }
+
+  /// حفظ مناطق إقليم داخل `config/pickup_areas` (مثل `aden`) مع الحفاظ على
+  /// بقية المناطق والحقول الأخرى.
+  Future<String?> savePickupRegion(
+    String region,
+    List<Map<String, dynamic>> list,
+  ) async {
+    try {
+      await db.collection('config').doc('pickup_areas').set(
+        <String, dynamic>{
+          region: list,
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+      return null;
+    } catch (e) {
+      return 'فشل حفظ مناطق التسليم: ${friendlyError(e)}';
+    }
+  }
 }
 
 String _nameOfDriver(_FoodDraft draft, String driverId) {

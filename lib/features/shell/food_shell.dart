@@ -8,29 +8,46 @@ import '../activity/activity_view.dart';
 import '../cities/cities_view.dart';
 import '../dashboard/dashboard_view.dart';
 import '../drivers/drivers_view.dart';
+import '../food_hub/food_hub_page.dart';
 import '../settings/settings_view.dart';
 
-enum FoodTab { dashboard, drivers, cities, activity, settings }
+enum FoodTab { dashboard, foodHub, drivers, cities, activity, settings }
 
 class _NavMeta {
-  const _NavMeta(this.tab, this.label, this.icon, this.activeIcon);
+  const _NavMeta(
+    this.tab,
+    this.label,
+    this.icon,
+    this.activeIcon, {
+    this.shortLabel,
+  });
 
   final FoodTab tab;
   final String label;
+  final String? shortLabel;
   final IconData icon;
   final IconData activeIcon;
+
+  String get shortText => shortLabel ?? label;
 }
 
-const List<_NavMeta> _nav = [
+const List<_NavMeta> _allNav = [
   _NavMeta(FoodTab.dashboard, 'الرئيسية', Icons.space_dashboard_outlined, Icons.space_dashboard_rounded),
+  _NavMeta(FoodTab.foodHub, 'شيزن فود', Icons.storefront_outlined, Icons.storefront_rounded, shortLabel: 'شيزن فود'),
   _NavMeta(FoodTab.drivers, 'السواقين', Icons.sports_motorsports_outlined, Icons.sports_motorsports_rounded),
-  _NavMeta(FoodTab.cities, 'المدن والتوصيل', Icons.location_city_outlined, Icons.location_city_rounded),
-  _NavMeta(FoodTab.activity, 'سجل النشاط', Icons.history_rounded, Icons.history_rounded),
+  _NavMeta(FoodTab.cities, 'المدن والتوصيل', Icons.location_city_outlined, Icons.location_city_rounded, shortLabel: 'التوصيل'),
+  _NavMeta(FoodTab.activity, 'سجل النشاط', Icons.history_rounded, Icons.history_rounded, shortLabel: 'النشاط'),
   _NavMeta(FoodTab.settings, 'الإعدادات', Icons.settings_outlined, Icons.settings_rounded),
 ];
 
+/// «شيزن فود» تظهر للمدير العام فقط (قواعد Firestore تسمح بكتابة `config`
+/// و`products` للمدير العام)، وبقية الأقسام متاحة دائماً.
+List<_NavMeta> _navFor(bool isSuper) => isSuper
+    ? _allNav
+    : _allNav.where((n) => n.tab != FoodTab.foodHub).toList(growable: false);
+
 String foodTabTitle(FoodTab tab) {
-  for (final n in _nav) {
+  for (final n in _allNav) {
     if (n.tab == tab) return n.label;
   }
   return '';
@@ -79,6 +96,8 @@ class _FoodShellState extends State<FoodShell> {
     switch (tab) {
       case FoodTab.dashboard:
         return DashboardView(onNavigate: _go);
+      case FoodTab.foodHub:
+        return const FoodHubPage();
       case FoodTab.drivers:
         return const DriversView();
       case FoodTab.cities:
@@ -94,14 +113,17 @@ class _FoodShellState extends State<FoodShell> {
   Widget build(BuildContext context) {
     final c = FoodScope.of(context);
     final narrow = MediaQuery.of(context).size.width < 900;
+    final nav = _navFor(c.isSuper);
+    final currentIdx = nav.indexWhere((n) => n.tab == _tab);
+    final activeTab = currentIdx < 0 ? nav.first.tab : _tab;
     final badges = <FoodTab, int>{
       FoodTab.drivers: c.drivers.length,
       FoodTab.cities: c.uncoveredCities.length,
     };
 
     final content = IndexedStack(
-      index: _tab.index,
-      children: [for (final n in _nav) _pageFor(n.tab)],
+      index: currentIdx < 0 ? 0 : currentIdx,
+      children: [for (final n in nav) _pageFor(n.tab)],
     );
 
     if (!narrow) {
@@ -113,7 +135,8 @@ class _FoodShellState extends State<FoodShell> {
             child: Row(
               children: [
                 _Sidebar(
-                  current: _tab,
+                  nav: nav,
+                  current: activeTab,
                   badges: badges,
                   onSelect: _go,
                   onRefresh: _refresh,
@@ -136,7 +159,7 @@ class _FoodShellState extends State<FoodShell> {
           child: Column(
             children: [
               _MobileHeader(
-                title: foodTabTitle(_tab),
+                title: foodTabTitle(activeTab),
                 subtitle: '${c.me?.name ?? 'إدارة التوصيل'} • ${c.me?.roleLabel ?? ''}',
                 refreshing: c.refreshing,
                 onRefresh: _refresh,
@@ -148,7 +171,8 @@ class _FoodShellState extends State<FoodShell> {
         ),
       ),
       bottomNavigationBar: _MobileBottomBar(
-        current: _tab,
+        nav: nav,
+        current: activeTab,
         badges: badges,
         onSelect: _go,
       ),
@@ -160,6 +184,7 @@ class _FoodShellState extends State<FoodShell> {
 
 class _Sidebar extends StatelessWidget {
   const _Sidebar({
+    required this.nav,
     required this.current,
     required this.badges,
     required this.onSelect,
@@ -167,6 +192,7 @@ class _Sidebar extends StatelessWidget {
     required this.onLogout,
   });
 
+  final List<_NavMeta> nav;
   final FoodTab current;
   final Map<FoodTab, int> badges;
   final void Function(FoodTab tab) onSelect;
@@ -231,7 +257,7 @@ class _Sidebar extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               children: [
-                for (final n in _nav)
+                for (final n in nav)
                   _SidebarItem(
                     meta: n,
                     active: current == n.tab,
@@ -542,11 +568,13 @@ class _MobileHeader extends StatelessWidget {
 
 class _MobileBottomBar extends StatelessWidget {
   const _MobileBottomBar({
+    required this.nav,
     required this.current,
     required this.badges,
     required this.onSelect,
   });
 
+  final List<_NavMeta> nav;
   final FoodTab current;
   final Map<FoodTab, int> badges;
   final void Function(FoodTab tab) onSelect;
@@ -571,7 +599,7 @@ class _MobileBottomBar extends StatelessWidget {
           height: 62,
           child: Row(
             children: [
-              for (final n in _nav)
+              for (final n in nav)
                 Expanded(
                   child: _BottomItem(
                     meta: n,
@@ -651,7 +679,7 @@ class _BottomItem extends StatelessWidget {
           ),
           const SizedBox(height: 3),
           Text(
-            meta.label,
+            meta.shortText,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(

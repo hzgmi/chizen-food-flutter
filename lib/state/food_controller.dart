@@ -685,6 +685,45 @@ class FoodController extends ChangeNotifier {
     );
   }
 
+  // ───────────────────────── إدارة شيزن فود ─────────────────────────
+
+  /// قراءة مستند إعدادات من `config/{docName}` (بنرات الطعام، المتاجر،
+  /// مناطق التسليم...). تُرجع خريطة فارغة عند الفشل.
+  Future<Map<String, dynamic>> loadConfig(String docName) async {
+    final service = _service;
+    if (service == null) return <String, dynamic>{};
+    try {
+      return await service
+          .fetchConfig(docName)
+          .timeout(const Duration(seconds: 20));
+    } catch (_) {
+      return <String, dynamic>{};
+    }
+  }
+
+  /// حفظ قائمة في `config/{docName}` — للمدير العام فقط (قواعد Firestore
+  /// تسمح بكتابة `config` و`products` للمدير العام).
+  Future<String?> saveConfigList(
+    String docName,
+    List<Map<String, dynamic>> list,
+  ) async {
+    final service = _service;
+    if (service == null || me == null) return 'غير مصرح';
+    if (!isSuper) return 'هذه الصلاحية للمدير العام فقط';
+    return service.saveConfigList(docName, list);
+  }
+
+  /// حفظ مناطق إقليم داخل `config/pickup_areas` (مثل `aden`) — للمدير العام.
+  Future<String?> savePickupRegion(
+    String region,
+    List<Map<String, dynamic>> list,
+  ) async {
+    final service = _service;
+    if (service == null || me == null) return 'غير مصرح';
+    if (!isSuper) return 'هذه الصلاحية للمدير العام فقط';
+    return service.savePickupRegion(region, list);
+  }
+
   // ───────────────────────── existing delivery mgrs ─────────────────────────
 
   Future<String?> loadExistingUsers() async {

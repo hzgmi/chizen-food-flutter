@@ -106,6 +106,7 @@ class SettingsView extends StatelessWidget {
                 const SizedBox(height: 8),
                 const Text(
                   'الصلاحيات: إدارة كاملة لسواقين شيزن فود وتعييناتهم ومبالغ التوصيل وأسعار توصيل المناطق للعميل. '
+                  'وللمدير العام فقط: إدارة قسم «شيزن فود» (البنرات، المتاجر والأقسام، الوجبات والمنتجات، وأسعار توصيل عدن). '
                   'تُسجَّل جميع العمليات باسم الحساب في سجل النشاط.',
                   style: TextStyle(
                     fontFamily: 'Tajawal',
@@ -201,7 +202,9 @@ class SettingsView extends StatelessWidget {
                 const InfoLine(
                   icon: '🗄️',
                   label: 'قاعدة البيانات',
-                  value: 'Firebase · cheezan-app\nconfig/food_delivery + config/pickup_areas',
+                  value: 'Firebase · cheezan-app\n'
+                      'config/food_delivery + config/pickup_areas\n'
+                      'config/food_banners + config/food_restaurants + products',
                 ),
                 InfoLine(
                   icon: '📝',
@@ -225,6 +228,7 @@ class SettingsView extends StatelessWidget {
                   '• مناطق عدن العشر تُقرأ مباشرة من إعدادات المتجر (config/pickup_areas).\n'
                   '• تعيين سواق واحد أو أكثر لكل منطقة، مع مبلغ توصيل خاص لكل سواق.\n'
                   '• تعديل سعر توصيل المنطقة للعميل (foodShippingFee) بمعاملة آمنة.\n'
+                  '• قسم «شيزن فود» للمدير العام: بنرات الطعام، المتاجر والأقسام السبعة، الوجبات والمنتجات لكل متجر، وأسعار توصيل عدن.\n'
                   '• سجل نشاط كامل لكل العمليات + تدقيق في activity_log.',
                   style: TextStyle(
                     fontFamily: 'Tajawal',

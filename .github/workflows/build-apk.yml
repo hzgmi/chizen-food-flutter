@@ -83,7 +83,7 @@ jobs:
           for abi in arm64-v8a armeabi-v7a x86_64; do
             src="build/app/outputs/flutter-apk/app-${abi}-release.apk"
             if [ -f "$src" ]; then
-              cp "$src" "dist/CHIZEN-Food-1.0.2-${abi}.apk"
+              cp "$src" "dist/CHIZEN-Food-1.1.0-${abi}.apk"
             fi
           done
           ls -la dist
@@ -99,17 +99,18 @@ jobs:
         if: env.BUILD_LABEL == 'signed'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.2-food
-          name: CHIZEN Food 1.0.2 — Android APK
+          tag_name: v1.1.0-food
+          name: CHIZEN Food 1.1.0 — Android APK
           make_latest: false
           body: |
-            🍔 **CHIZEN Food 1.0.2 — أندرويد (موقّع للإصدار)** — تطبيق إدارة توصيل شيزن فود.
+            🍔 **CHIZEN Food 1.1.0 — أندرويد (موقّع للإصدار)** — تطبيق إدارة توصيل شيزن فود.
 
-            - `CHIZEN-Food-1.0.2-arm64-v8a.apk` — للأجهزة الحديثة (الأكثر شيوعاً).
-            - `CHIZEN-Food-1.0.2-armeabi-v7a.apk` — للأجهزة القديمة (32-bit).
-            - `CHIZEN-Food-1.0.2-x86_64.apk` — للمحاكيات.
+            - `CHIZEN-Food-1.1.0-arm64-v8a.apk` — للأجهزة الحديثة (الأكثر شيوعاً).
+            - `CHIZEN-Food-1.1.0-armeabi-v7a.apk` — للأجهزة القديمة (32-bit).
+            - `CHIZEN-Food-1.1.0-x86_64.apk` — للمحاكيات.
 
             المزايا:
+            - **جديد في 1.1.0 — قسم «شيزن فود» (للمدير العام):** إدارة بنرات الطعام (`config/food_banners`، حتى 4 بنرات مع معاينة حية)، المتاجر والمطاعم بأقسامها السبعة (`config/food_restaurants`)، الوجبات والمنتجات (`products`) لكل متجر مع قوائم افتراضية وإضافة/تعديل/حذف، وأسعار توصيل شيزن فود لمناطق عدن (`config/pickup_areas`).
             - قائمة السواقين (إضافة / تعديل / إيقاف / حذف / بحث) + استيراد مندوبي التوصيل الحاليين (`delivery_mgr`).
             - تعيين سواقين توصيل لكل مدينة من مناطق عدن العشر.
             - مبلغ توصيل خاص لكل سواق في كل مدينة + تعديل سعر توصيل المدينة للعميل (`foodShippingFee`).
@@ -117,7 +118,8 @@ jobs:
 
             ملاحظات:
             - الدخول بحساب المدير العام (`super_admin`) أو مدير التوصيل (`delivery_mgr`).
-            - البيانات في Firestore `cheezan-app` (`config/food_delivery` + `config/pickup_areas`).
+            - قسم «شيزن فود» يظهر للمدير العام فقط (`super_admin`).
+            - البيانات في Firestore `cheezan-app` (`config/food_delivery` + `config/pickup_areas` + `config/food_banners` + `config/food_restaurants` + `products`).
             - إذا سبق تثبيت نسخة سابقة بنفس التوقيع يمكن التحديث فوقها مباشرة.
           files: dist/*.apk
           fail_on_unmatched_files: false
@@ -128,18 +130,21 @@ jobs:
         with:
           repository: hzgmi/chizen-downloads
           token: ${{ secrets.PUBLIC_REPO_TOKEN }}
-          tag_name: v1.0.2-food
-          name: CHIZEN Food 1.0.2 — Android APK
+          tag_name: v1.1.0-food
+          name: CHIZEN Food 1.1.0 — Android APK
           make_latest: false
           fail_on_unmatched_files: false
           body: |
-            🍔 **CHIZEN Food 1.0.2 — أندرويد (موقّع للإصدار)** — تطبيق إدارة توصيل شيزن فود.
+            🍔 **CHIZEN Food 1.1.0 — أندرويد (موقّع للإصدار)** — تطبيق إدارة توصيل شيزن فود.
 
-            - `CHIZEN-Food-1.0.2-arm64-v8a.apk` — للأجهزة الحديثة (الأكثر شيوعاً).
-            - `CHIZEN-Food-1.0.2-armeabi-v7a.apk` — للأجهزة القديمة (32-bit).
-            - `CHIZEN-Food-1.0.2-x86_64.apk` — للمحاكيات.
+            - `CHIZEN-Food-1.1.0-arm64-v8a.apk` — للأجهزة الحديثة (الأكثر شيوعاً).
+            - `CHIZEN-Food-1.1.0-armeabi-v7a.apk` — للأجهزة القديمة (32-bit).
+            - `CHIZEN-Food-1.1.0-x86_64.apk` — للمحاكيات.
+
+            المزايا الجديدة في 1.1.0:
+            - قسم «شيزن فود» للمدير العام: بنرات الطعام، المتاجر والأقسام السبعة، الوجبات والمنتجات، وأسعار توصيل عدن.
 
             ملاحظات:
             - الدخول: حسابات CHIZEN الحالية — المدير العام (`super_admin`) أو مدير التوصيل (`delivery_mgr`).
-            - البيانات في Firestore `cheezan-app` (`config/food_delivery` + `config/pickup_areas`).
+            - البيانات في Firestore `cheezan-app` (`config/food_delivery` + `config/pickup_areas` + `config/food_banners` + `config/food_restaurants` + `products`).
           files: dist/*.apk
