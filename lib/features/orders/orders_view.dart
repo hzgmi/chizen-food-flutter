@@ -204,7 +204,7 @@ class _OrderCard extends StatelessWidget {
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
-          backgroundColor: ChzColors.surface,
+          backgroundColor: ChzColors.cardTop,
           title: const Text('???? ??????', style: TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w900, color: Colors.white)),
           content: SizedBox(width: 420, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text('?? ??? ?????? ??? ???? ????? ?? $storeName ($city). ???? ??????:', style: const TextStyle(fontFamily: 'Tajawal', fontSize: 12, color: ChzColors.violetSoft)),
@@ -261,7 +261,7 @@ class _OrderCard extends StatelessWidget {
         builder: (ctx) => Directionality(
           textDirection: TextDirection.rtl,
           child: AlertDialog(
-            backgroundColor: ChzColors.surface,
+            backgroundColor: ChzColors.cardTop,
             title: const Text('????? ????? ????? ??????', style: TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w900, color: Colors.white)),
             content: SizedBox(width: 460, child: SingleChildScrollView(child: SelectableText(msg, style: const TextStyle(fontFamily: 'Tajawal', fontSize: 12.5, color: ChzColors.violetSoft, height: 1.7)))),
             actions: [

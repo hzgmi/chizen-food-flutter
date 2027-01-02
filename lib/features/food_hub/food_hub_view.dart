@@ -3497,6 +3497,7 @@ class _FoodRestaurantFormState extends State<_FoodRestaurantForm> {
   late final TextEditingController _image;
   late final TextEditingController _phone;
   late final TextEditingController _address;
+  late final TextEditingController _city;
   late final TextEditingController _rating;
   late final TextEditingController _delivery;
   late final TextEditingController _order;

@@ -48,7 +48,7 @@ String _storeCity(Map<String, dynamic> m) {
   return '';
 }
 
-String _storeId(Map<String, dynamic> m, int index) {
+String _computeStoreId(Map<String, dynamic> m, int index) {
   final id = asText(m['id']).trim();
   if (id.isNotEmpty) return id;
   final name = asText(m['name']).trim();
@@ -184,7 +184,7 @@ class _AddAssignmentFormState extends State<_AddAssignmentForm> {
     _syncForSelection();
   }
 
-  String _storeIdOf(Map<String, dynamic> m, int index) => _storeId(m, index);
+  String _storeIdOf(Map<String, dynamic> m, int index) => _computeStoreId(m, index);
 
   void _syncForSelection() {
     final c = widget.controller;
@@ -307,7 +307,7 @@ class _AssignDriverCityFormState extends State<_AssignDriverCityForm> {
 
   void _syncStore() { final stores = _storesForCity; if (stores.isEmpty) { _storeId = null; return; } _storeId = _storeIdOf(stores.first, 0); _syncFees(); }
   void _syncFees() { final c = widget.controller; final city = _cityName; final storeId = _storeId; if (city == null) return; final cityInfo = c.cityByName(city); final storeFee = (storeId == null) ? null : c.storeFeeFor(city, storeId); final fee = storeFee ?? cityInfo?.fee ?? 0; _customerFee.text = formatAmount(fee); _amount.text = formatAmount(fee); }
-  String _storeIdOf(Map<String, dynamic> m, int index) => _storeId(m, index);
+  String _storeIdOf(Map<String, dynamic> m, int index) => _computeStoreId(m, index);
   @override void dispose() { _amount.dispose(); _customerFee.dispose(); super.dispose(); }
 
   Future<void> _save() async {

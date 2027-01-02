@@ -95,18 +95,18 @@ jobs:
           if (-not $iscc) { throw "ISCC.exe not found" }
           & $iscc "installer\chizen-food.iss"
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
-          $setup = "installer-output\CHIZEN-Food-Setup-1.1.1.exe"
+          $setup = "installer-output\CHIZEN-Food-Setup-1.2.0.exe"
           if (-not (Test-Path $setup)) { throw "Installer not found: $setup" }
-          Compress-Archive -Path "dist\*" -DestinationPath "installer-output\CHIZEN-Food-1.1.1-windows-portable.zip" -Force
+          Compress-Archive -Path "dist\*" -DestinationPath "installer-output\CHIZEN-Food-1.2.0-windows-portable.zip" -Force
           Get-ChildItem installer-output
 
       - name: Upload installer artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: chizen-food-windows-1.1.1
+          name: chizen-food-windows-1.2.0
           path: |
-            installer-output/CHIZEN-Food-Setup-1.1.1.exe
-            installer-output/CHIZEN-Food-1.1.1-windows-portable.zip
+            installer-output/CHIZEN-Food-Setup-1.2.0.exe
+            installer-output/CHIZEN-Food-1.2.0-windows-portable.zip
           retention-days: 30
 
       - name: Publish GitHub Release (Windows)
@@ -119,11 +119,11 @@ jobs:
           body: |
             🍔 **CHIZEN Food 1.2.0 — ويندوز (64-bit)** — تطبيق إدارة توصيل شيزن فود.
 
-            - `CHIZEN-Food-Setup-1.1.1.exe` — ملف التثبيت (يُنشئ اختصاراً على سطح المكتب).
-            - `CHIZEN-Food-1.1.1-windows-portable.zip` — نسخة محمولة (فك الضغط وشغّل `CHIZENFood.exe`).
+            - `CHIZEN-Food-Setup-1.2.0.exe` — ملف التثبيت (يُنشئ اختصاراً على سطح المكتب).
+            - `CHIZEN-Food-1.2.0-windows-portable.zip` — نسخة محمولة (فك الضغط وشغّل `CHIZENFood.exe`).
 
             المزايا:
-            - **جديد في 1.1.1 — دور مدير شيزن فود (food_mgr):** حساب جديد يُعيَّن من الإدارة العامة (الفريق والموظفون) ويدخل بهذا التطبيق لإدارة قسم «شيزن فود» كاملاً (البنرات والمتاجر والوجبات وأسعار توصيل عدن) إضافة إلى السواقين والمدن، دون أن يكون مديراً عاماً.
+            - **جديد في 1.2.0 — دور مدير شيزن فود (food_mgr):** حساب جديد يُعيَّن من الإدارة العامة (الفريق والموظفون) ويدخل بهذا التطبيق لإدارة قسم «شيزن فود» كاملاً (البنرات والمتاجر والوجبات وأسعار توصيل عدن) إضافة إلى السواقين والمدن، دون أن يكون مديراً عاماً.
             - **جديد في 1.1.0 — قسم «شيزن فود» (للمدير العام):** إدارة بنرات الطعام (`config/food_banners`، حتى 4 بنرات مع معاينة حية)، المتاجر والمطاعم بأقسامها السبعة (`config/food_restaurants`)، الوجبات والمنتجات (`products`) لكل متجر مع قوائم افتراضية وإضافة/تعديل/حذف، وأسعار توصيل شيزن فود لمناطق عدن (`config/pickup_areas`).
             - قائمة السواقين: إضافة / تعديل / إيقاف / حذف / بحث، مع استيراد مندوبي التوصيل الحاليين (`delivery_mgr`) من قاعدة CHIZEN.
             - المدن: مناطق عدن العشر من `config/pickup_areas` (البريقة، كريتر، المنصورة، الشيخ عثمان، خور مكسر، المعلا، دار سعد، التواهي، الشعب، المدينة).
@@ -139,8 +139,8 @@ jobs:
             - عند أول تشغيل قد يظهر تحذير SmartScreen — اختر «مزيد من المعلومات ← تشغيل على أي حال».
             - سجل التشخيص (عند أي مشكلة): `%LOCALAPPDATA%\CHIZENFood\diag.log`
           files: |
-            installer-output/CHIZEN-Food-Setup-1.1.1.exe
-            installer-output/CHIZEN-Food-1.1.1-windows-portable.zip
+            installer-output/CHIZEN-Food-Setup-1.2.0.exe
+            installer-output/CHIZEN-Food-1.2.0-windows-portable.zip
 
       - name: Mirror Windows files to public downloads repo
         if: env.HAS_MIRROR == '1'
@@ -155,8 +155,8 @@ jobs:
           body: |
             🍔 **CHIZEN Food 1.2.0 — ويندوز (64-bit)** — تطبيق إدارة توصيل شيزن فود.
 
-            - `CHIZEN-Food-Setup-1.1.1.exe` — ملف التثبيت (يُنشئ اختصاراً على سطح المكتب).
-            - `CHIZEN-Food-1.1.1-windows-portable.zip` — نسخة محمولة (فك الضغط وشغّل `CHIZENFood.exe`).
+            - `CHIZEN-Food-Setup-1.2.0.exe` — ملف التثبيت (يُنشئ اختصاراً على سطح المكتب).
+            - `CHIZEN-Food-1.2.0-windows-portable.zip` — نسخة محمولة (فك الضغط وشغّل `CHIZENFood.exe`).
 
             المزايا الجديدة في 1.1.0:
             - قسم «شيزن فود» للمدير العام: بنرات الطعام، المتاجر والأقسام السبعة، الوجبات والمنتجات، وأسعار توصيل عدن.
@@ -167,5 +167,5 @@ jobs:
             - البيانات في Firestore `cheezan-app` (`config/food_delivery` + `config/pickup_areas` + `config/food_banners` + `config/food_restaurants` + `products`).
             - سجل التشخيص: `%LOCALAPPDATA%\CHIZENFood\diag.log`
           files: |
-            installer-output/CHIZEN-Food-Setup-1.1.1.exe
-            installer-output/CHIZEN-Food-1.1.1-windows-portable.zip
+            installer-output/CHIZEN-Food-Setup-1.2.0.exe
+            installer-output/CHIZEN-Food-1.2.0-windows-portable.zip
