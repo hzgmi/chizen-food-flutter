@@ -1,6 +1,6 @@
 ; CHIZEN Food desktop installer (Windows x64) — built with Inno Setup 6.
 #define MyAppName "CHIZEN Food"
-#define MyAppVersion "1.2.0"
+#define MyAppVersion "1.2.1"
 #define MyAppPublisher "CHIZEN"
 #define MyAppExeName "CHIZENFood.exe"
 #define MyAppId "{{B7E4C2A1-9D36-4F58-8C2B-3A1F6D9E7B52}"
