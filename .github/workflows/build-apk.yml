@@ -99,11 +99,11 @@ jobs:
         if: env.BUILD_LABEL == 'signed'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1.1-food
-          name: CHIZEN Food 1.1.1 — Android APK
+          tag_name: v1.2.0-food
+          name: CHIZEN Food 1.2.0 — Android APK
           make_latest: false
           body: |
-            🍔 **CHIZEN Food 1.1.1 — أندرويد (موقّع للإصدار)** — تطبيق إدارة توصيل شيزن فود.
+            🍔 **CHIZEN Food 1.2.0 — أندرويد (موقّع للإصدار)** — تطبيق إدارة توصيل شيزن فود.
 
             - `CHIZEN-Food-1.1.1-arm64-v8a.apk` — للأجهزة الحديثة (الأكثر شيوعاً).
             - `CHIZEN-Food-1.1.1-armeabi-v7a.apk` — للأجهزة القديمة (32-bit).
@@ -131,12 +131,12 @@ jobs:
         with:
           repository: hzgmi/chizen-downloads
           token: ${{ secrets.PUBLIC_REPO_TOKEN }}
-          tag_name: v1.1.1-food
-          name: CHIZEN Food 1.1.1 — Android APK
+          tag_name: v1.2.0-food
+          name: CHIZEN Food 1.2.0 — Android APK
           make_latest: false
           fail_on_unmatched_files: false
           body: |
-            🍔 **CHIZEN Food 1.1.1 — أندرويد (موقّع للإصدار)** — تطبيق إدارة توصيل شيزن فود.
+            🍔 **CHIZEN Food 1.2.0 — أندرويد (موقّع للإصدار)** — تطبيق إدارة توصيل شيزن فود.
 
             - `CHIZEN-Food-1.1.1-arm64-v8a.apk` — للأجهزة الحديثة (الأكثر شيوعاً).
             - `CHIZEN-Food-1.1.1-armeabi-v7a.apk` — للأجهزة القديمة (32-bit).

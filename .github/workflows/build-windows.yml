@@ -112,12 +112,12 @@ jobs:
       - name: Publish GitHub Release (Windows)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1.1-food-windows
-          name: CHIZEN Food 1.1.1 — Windows Desktop
+          tag_name: v1.2.0-food-windows
+          name: CHIZEN Food 1.2.0 — Windows Desktop
           make_latest: false
           fail_on_unmatched_files: true
           body: |
-            🍔 **CHIZEN Food 1.1.1 — ويندوز (64-bit)** — تطبيق إدارة توصيل شيزن فود.
+            🍔 **CHIZEN Food 1.2.0 — ويندوز (64-bit)** — تطبيق إدارة توصيل شيزن فود.
 
             - `CHIZEN-Food-Setup-1.1.1.exe` — ملف التثبيت (يُنشئ اختصاراً على سطح المكتب).
             - `CHIZEN-Food-1.1.1-windows-portable.zip` — نسخة محمولة (فك الضغط وشغّل `CHIZENFood.exe`).
@@ -148,12 +148,12 @@ jobs:
         with:
           repository: hzgmi/chizen-downloads
           token: ${{ secrets.PUBLIC_REPO_TOKEN }}
-          tag_name: v1.1.1-food-windows
-          name: CHIZEN Food 1.1.1 — Windows Desktop
+          tag_name: v1.2.0-food-windows
+          name: CHIZEN Food 1.2.0 — Windows Desktop
           make_latest: false
           fail_on_unmatched_files: true
           body: |
-            🍔 **CHIZEN Food 1.1.1 — ويندوز (64-bit)** — تطبيق إدارة توصيل شيزن فود.
+            🍔 **CHIZEN Food 1.2.0 — ويندوز (64-bit)** — تطبيق إدارة توصيل شيزن فود.
 
             - `CHIZEN-Food-Setup-1.1.1.exe` — ملف التثبيت (يُنشئ اختصاراً على سطح المكتب).
             - `CHIZEN-Food-1.1.1-windows-portable.zip` — نسخة محمولة (فك الضغط وشغّل `CHIZENFood.exe`).
