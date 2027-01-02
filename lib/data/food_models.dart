@@ -116,6 +116,7 @@ class AccountProfile {
     required this.role,
     required this.isSuper,
     required this.isDeliveryMgr,
+    required this.isFoodMgr,
   });
 
   final String uid;
@@ -125,9 +126,11 @@ class AccountProfile {
   final String role;
   final bool isSuper;
   final bool isDeliveryMgr;
+  final bool isFoodMgr;
 
   String get roleLabel {
     if (isSuper) return 'المدير العام';
+    if (isFoodMgr) return 'مدير شيزن فود';
     if (isDeliveryMgr) return 'مدير التوصيل';
     if (role.isEmpty) return 'مستخدم';
     return role;

@@ -83,7 +83,7 @@ jobs:
           for abi in arm64-v8a armeabi-v7a x86_64; do
             src="build/app/outputs/flutter-apk/app-${abi}-release.apk"
             if [ -f "$src" ]; then
-              cp "$src" "dist/CHIZEN-Food-1.1.0-${abi}.apk"
+              cp "$src" "dist/CHIZEN-Food-1.1.1-${abi}.apk"
             fi
           done
           ls -la dist
@@ -99,17 +99,18 @@ jobs:
         if: env.BUILD_LABEL == 'signed'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1.0-food
-          name: CHIZEN Food 1.1.0 — Android APK
+          tag_name: v1.1.1-food
+          name: CHIZEN Food 1.1.1 — Android APK
           make_latest: false
           body: |
-            🍔 **CHIZEN Food 1.1.0 — أندرويد (موقّع للإصدار)** — تطبيق إدارة توصيل شيزن فود.
+            🍔 **CHIZEN Food 1.1.1 — أندرويد (موقّع للإصدار)** — تطبيق إدارة توصيل شيزن فود.
 
-            - `CHIZEN-Food-1.1.0-arm64-v8a.apk` — للأجهزة الحديثة (الأكثر شيوعاً).
-            - `CHIZEN-Food-1.1.0-armeabi-v7a.apk` — للأجهزة القديمة (32-bit).
-            - `CHIZEN-Food-1.1.0-x86_64.apk` — للمحاكيات.
+            - `CHIZEN-Food-1.1.1-arm64-v8a.apk` — للأجهزة الحديثة (الأكثر شيوعاً).
+            - `CHIZEN-Food-1.1.1-armeabi-v7a.apk` — للأجهزة القديمة (32-bit).
+            - `CHIZEN-Food-1.1.1-x86_64.apk` — للمحاكيات.
 
             المزايا:
+            - **جديد في 1.1.1 — دور مدير شيزن فود (food_mgr):** حساب جديد يُعيَّن من الإدارة العامة (الفريق والموظفون) ويدخل بهذا التطبيق لإدارة قسم «شيزن فود» كاملاً (البنرات والمتاجر والوجبات وأسعار توصيل عدن) إضافة إلى السواقين والمدن، دون أن يكون مديراً عاماً.
             - **جديد في 1.1.0 — قسم «شيزن فود» (للمدير العام):** إدارة بنرات الطعام (`config/food_banners`، حتى 4 بنرات مع معاينة حية)، المتاجر والمطاعم بأقسامها السبعة (`config/food_restaurants`)، الوجبات والمنتجات (`products`) لكل متجر مع قوائم افتراضية وإضافة/تعديل/حذف، وأسعار توصيل شيزن فود لمناطق عدن (`config/pickup_areas`).
             - قائمة السواقين (إضافة / تعديل / إيقاف / حذف / بحث) + استيراد مندوبي التوصيل الحاليين (`delivery_mgr`).
             - تعيين سواقين توصيل لكل مدينة من مناطق عدن العشر.
@@ -130,16 +131,16 @@ jobs:
         with:
           repository: hzgmi/chizen-downloads
           token: ${{ secrets.PUBLIC_REPO_TOKEN }}
-          tag_name: v1.1.0-food
-          name: CHIZEN Food 1.1.0 — Android APK
+          tag_name: v1.1.1-food
+          name: CHIZEN Food 1.1.1 — Android APK
           make_latest: false
           fail_on_unmatched_files: false
           body: |
-            🍔 **CHIZEN Food 1.1.0 — أندرويد (موقّع للإصدار)** — تطبيق إدارة توصيل شيزن فود.
+            🍔 **CHIZEN Food 1.1.1 — أندرويد (موقّع للإصدار)** — تطبيق إدارة توصيل شيزن فود.
 
-            - `CHIZEN-Food-1.1.0-arm64-v8a.apk` — للأجهزة الحديثة (الأكثر شيوعاً).
-            - `CHIZEN-Food-1.1.0-armeabi-v7a.apk` — للأجهزة القديمة (32-bit).
-            - `CHIZEN-Food-1.1.0-x86_64.apk` — للمحاكيات.
+            - `CHIZEN-Food-1.1.1-arm64-v8a.apk` — للأجهزة الحديثة (الأكثر شيوعاً).
+            - `CHIZEN-Food-1.1.1-armeabi-v7a.apk` — للأجهزة القديمة (32-bit).
+            - `CHIZEN-Food-1.1.1-x86_64.apk` — للمحاكيات.
 
             المزايا الجديدة في 1.1.0:
             - قسم «شيزن فود» للمدير العام: بنرات الطعام، المتاجر والأقسام السبعة، الوجبات والمنتجات، وأسعار توصيل عدن.

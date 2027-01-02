@@ -40,9 +40,9 @@ const List<_NavMeta> _allNav = [
   _NavMeta(FoodTab.settings, 'الإعدادات', Icons.settings_outlined, Icons.settings_rounded),
 ];
 
-/// «شيزن فود» تظهر للمدير العام فقط (قواعد Firestore تسمح بكتابة `config`
-/// و`products` للمدير العام)، وبقية الأقسام متاحة دائماً.
-List<_NavMeta> _navFor(bool isSuper) => isSuper
+/// «شيزن فود» تظهر للمدير العام ومدير شيزن فود فقط (قواعد Firestore تسمح
+/// لهما بكتابة مستندات فود ومنتجات فود)، وبقية الأقسام متاحة دائماً.
+List<_NavMeta> _navFor(bool canSeeFoodHub) => canSeeFoodHub
     ? _allNav
     : _allNav.where((n) => n.tab != FoodTab.foodHub).toList(growable: false);
 
@@ -113,7 +113,7 @@ class _FoodShellState extends State<FoodShell> {
   Widget build(BuildContext context) {
     final c = FoodScope.of(context);
     final narrow = MediaQuery.of(context).size.width < 900;
-    final nav = _navFor(c.isSuper);
+    final nav = _navFor(c.canManageFoodHub);
     final currentIdx = nav.indexWhere((n) => n.tab == _tab);
     final activeTab = currentIdx < 0 ? nav.first.tab : _tab;
     final badges = <FoodTab, int>{

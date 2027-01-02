@@ -50,6 +50,11 @@ class FoodController extends ChangeNotifier {
 
   String get uid => me?.uid ?? '';
   bool get isSuper => me?.isSuper ?? false;
+  bool get isFoodMgr => me?.isFoodMgr ?? false;
+
+  /// إدارة محتوى شيزن فود (بنرات/متاجر/وجبات وأسعار توصيل عدن):
+  /// للمدير العام ومدير شيزن فود فقط.
+  bool get canManageFoodHub => isSuper || isFoodMgr;
   bool isBusy(String key) => _busy.contains(key);
 
   // ───────────────────────── derived data ─────────────────────────
@@ -701,26 +706,31 @@ class FoodController extends ChangeNotifier {
     }
   }
 
-  /// حفظ قائمة في `config/{docName}` — للمدير العام فقط (قواعد Firestore
-  /// تسمح بكتابة `config` و`products` للمدير العام).
+  /// حفظ قائمة في `config/{docName}` — للمدير العام ومدير شيزن فود
+  /// (قواعد Firestore تسمح بكتابة مستندات فود و`products` الخاصة بفود لهما).
   Future<String?> saveConfigList(
     String docName,
     List<Map<String, dynamic>> list,
   ) async {
     final service = _service;
     if (service == null || me == null) return 'غير مصرح';
-    if (!isSuper) return 'هذه الصلاحية للمدير العام فقط';
+    if (!canManageFoodHub) {
+      return 'هذه الصلاحية للمدير العام أو مدير شيزن فود فقط';
+    }
     return service.saveConfigList(docName, list);
   }
 
-  /// حفظ مناطق إقليم داخل `config/pickup_areas` (مثل `aden`) — للمدير العام.
+  /// حفظ مناطق إقليم داخل `config/pickup_areas` (مثل `aden`) —
+  /// للمدير العام ومدير شيزن فود.
   Future<String?> savePickupRegion(
     String region,
     List<Map<String, dynamic>> list,
   ) async {
     final service = _service;
     if (service == null || me == null) return 'غير مصرح';
-    if (!isSuper) return 'هذه الصلاحية للمدير العام فقط';
+    if (!canManageFoodHub) {
+      return 'هذه الصلاحية للمدير العام أو مدير شيزن فود فقط';
+    }
     return service.savePickupRegion(region, list);
   }
 

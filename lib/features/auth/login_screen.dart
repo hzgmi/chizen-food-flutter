@@ -222,7 +222,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 14),
                     Text(
-                      'متاح للمدير العام (super_admin) ومدير التوصيل (delivery_mgr)',
+                      'متاح للمدير العام (super_admin) ومدير شيزن فود (food_mgr) ومدير التوصيل (delivery_mgr)',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontFamily: 'Tajawal',

@@ -161,6 +161,8 @@ class _LogRow extends StatelessWidget {
       case 'super_admin':
       case 'superadmin':
         return 'المدير العام';
+      case 'food_mgr':
+        return 'مدير شيزن فود';
       case 'delivery_mgr':
         return 'مدير التوصيل';
       default:

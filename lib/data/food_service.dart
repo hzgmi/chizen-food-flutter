@@ -154,6 +154,7 @@ class FoodService {
 
   /// فحص صلاحية الدخول لتطبيق شيزن فود:
   /// - المدير العام: super_admin / superadmin (في users أو admins)
+  /// - مدير شيزن فود: food_mgr (يُعيَّن من الإدارة العامة)
   /// - مدير التوصيل: delivery_mgr (في users أو admins)
   Future<AccountResolution> resolveAccount(User user) async {
     final adminSnap = await _safe(() => db.collection('admins').doc(user.uid).get());
@@ -173,20 +174,23 @@ class FoodService {
     final adminRole = asText(adminData['role']).trim();
     final userRole = asText(userData['role']).trim();
     final isDelivery = adminRole == 'delivery_mgr' || userRole == 'delivery_mgr';
+    final isFood = adminRole == 'food_mgr' || userRole == 'food_mgr';
     final isSuper = adminRole == 'super_admin' ||
         adminRole == 'superadmin' ||
         userRole == 'super_admin' ||
         userRole == 'superadmin';
     final roleLabel = isSuper
         ? 'super_admin'
-        : isDelivery
-            ? 'delivery_mgr'
-            : (adminRole.isNotEmpty ? adminRole : userRole);
+        : isFood
+            ? 'food_mgr'
+            : isDelivery
+                ? 'delivery_mgr'
+                : (adminRole.isNotEmpty ? adminRole : userRole);
 
-    if (!isDelivery && !isSuper) {
+    if (!isDelivery && !isFood && !isSuper) {
       final reason = roleLabel.isEmpty
           ? 'هذا الحساب ليس حساب إدارة توصيل.'
-          : 'هذا الحساب ($roleLabel) ليس حساب إدارة توصيل. التطبيق مخصص للمدير العام (super_admin) أو مدير التوصيل (delivery_mgr) فقط.';
+          : 'هذا الحساب ($roleLabel) ليس حساب إدارة توصيل. التطبيق مخصص للمدير العام (super_admin) أو مدير شيزن فود (food_mgr) أو مدير التوصيل (delivery_mgr) فقط.';
       return AccountResolution(role: roleLabel, reason: reason);
     }
 
@@ -210,6 +214,7 @@ class FoodService {
         phone: phone,
         isSuper: isSuper,
         isDeliveryMgr: isDelivery,
+        isFoodMgr: isFood,
       ),
     );
   }
