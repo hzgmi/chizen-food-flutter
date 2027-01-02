@@ -54,6 +54,26 @@ abstract final class FoodActions {
   static const String assignmentUpdated = 'assignment_updated';
   static const String assignmentRemoved = 'assignment_removed';
   static const String cityFeeUpdated = 'city_fee_updated';
+  static const String storeFeeUpdated = 'store_fee_updated';
+}
+
+/// مفتاح مركّب (مدينة + مطعم) لتخزين التعيينات/الأسعار لكل مطعم داخل مدينة.
+abstract final class FoodStoreKey {
+  static const String sep = '::';
+
+  static String make(String city, String storeId) =>
+      '${city.trim()}$sep${storeId.trim()}';
+
+  static ({String city, String storeId}) parse(String raw) {
+    final i = raw.indexOf(sep);
+    if (i < 0) return (city: raw.trim(), storeId: '');
+    return (
+      city: raw.substring(0, i).trim(),
+      storeId: raw.substring(i + sep.length).trim(),
+    );
+  }
+
+  static bool isComposite(String raw) => raw.contains(sep);
 }
 
 /// أيقونة الإجراء في سجل النشاط.
@@ -79,6 +99,8 @@ String actionIcon(String action) {
       return '➖';
     case FoodActions.cityFeeUpdated:
       return '🏷️';
+    case FoodActions.storeFeeUpdated:
+      return '🏪';
     default:
       return '📝';
   }
@@ -97,6 +119,7 @@ String actionTone(String action) {
       return 'amber';
     case FoodActions.assignmentUpdated:
     case FoodActions.cityFeeUpdated:
+    case FoodActions.storeFeeUpdated:
       return 'blue';
     case FoodActions.driversImported:
       return 'teal';
@@ -280,11 +303,14 @@ class ExistingDeliveryUser {
 
 // ───────────────────────── assignment ─────────────────────────
 
-/// تعيين سواق على مدينة معيّنة مع مبلغ توصيل خاص به.
+/// تعيين سواق على مدينة/مطعم معيّن مع مبلغ توصيل خاص به.
 class Assignment {
   const Assignment({
     required this.driverId,
     required this.amount,
+    this.city = '',
+    this.storeId = '',
+    this.storeName = '',
     this.assignedAt = 0,
     this.updatedAt = 0,
     this.assignedByName = '',
@@ -292,14 +318,24 @@ class Assignment {
 
   final String driverId;
   final double amount;
+  /// المدينة/المنطقة (للتعيينات الجديدة لكل مدينة+مطعم).
+  final String city;
+  /// معرف المطعم من config/food_restaurants (فارغ للتعيينات القديمة على المدينة فقط).
+  final String storeId;
+  final String storeName;
   final int assignedAt;
   final int updatedAt;
   final String assignedByName;
+
+  bool get hasStore => storeId.trim().isNotEmpty;
 
   factory Assignment.fromMap(Map<String, dynamic> map) {
     return Assignment(
       driverId: asText(map['driverId']).trim(),
       amount: asNum(map['amount']),
+      city: asText(map['city']).trim(),
+      storeId: asText(map['storeId']).trim(),
+      storeName: asText(map['storeName']).trim(),
       assignedAt: asMillis(map['assignedAt']),
       updatedAt: asMillis(map['updatedAt']),
       assignedByName: asText(map['assignedByName']).trim(),
@@ -310,6 +346,9 @@ class Assignment {
     return <String, dynamic>{
       'driverId': driverId,
       'amount': amount,
+      if (city.trim().isNotEmpty) 'city': city.trim(),
+      if (storeId.trim().isNotEmpty) 'storeId': storeId.trim(),
+      if (storeName.trim().isNotEmpty) 'storeName': storeName.trim(),
       'assignedAt': assignedAt,
       'updatedAt': updatedAt,
       'assignedByName': assignedByName,
@@ -319,6 +358,9 @@ class Assignment {
   Assignment copyWith({
     String? driverId,
     double? amount,
+    String? city,
+    String? storeId,
+    String? storeName,
     int? assignedAt,
     int? updatedAt,
     String? assignedByName,
@@ -326,6 +368,9 @@ class Assignment {
     return Assignment(
       driverId: driverId ?? this.driverId,
       amount: amount ?? this.amount,
+      city: city ?? this.city,
+      storeId: storeId ?? this.storeId,
+      storeName: storeName ?? this.storeName,
       assignedAt: assignedAt ?? this.assignedAt,
       updatedAt: updatedAt ?? this.updatedAt,
       assignedByName: assignedByName ?? this.assignedByName,
@@ -444,6 +489,8 @@ class FoodData {
     required this.drivers,
     required this.assignments,
     required this.log,
+    this.storeAssignments = const <String, List<Assignment>>{},
+    this.storeFees = const <String, double>{},
     this.updatedAtMs = 0,
     this.updatedByName = '',
     this.updatedByRole = '',
@@ -451,8 +498,14 @@ class FoodData {
 
   final List<DriverRecord> drivers;
 
-  /// اسم المدينة → قائمة تعيينات السواقين عليها.
+  /// (قديم) اسم المدينة → قائمة تعيينات السواقين عليها.
   final Map<String, List<Assignment>> assignments;
+
+  /// (جديد) مفتاح "مدينة::معرف_مطعم" → قائمة تعيينات السواقين.
+  final Map<String, List<Assignment>> storeAssignments;
+
+  /// (جديد) مفتاح "مدينة::معرف_مطعم" → سعر توصيل العميل (ر.ي).
+  final Map<String, double> storeFees;
 
   /// سجل النشاط (الأحدث أولاً).
   final List<DeliveryLogEntry> log;
@@ -464,6 +517,8 @@ class FoodData {
     drivers: <DriverRecord>[],
     assignments: <String, List<Assignment>>{},
     log: <DeliveryLogEntry>[],
+    storeAssignments: <String, List<Assignment>>{},
+    storeFees: <String, double>{},
   );
 
   factory FoodData.fromDoc(Map<String, dynamic>? raw) {
@@ -495,6 +550,33 @@ class FoodData {
       });
     }
 
+    final storeAssignments = <String, List<Assignment>>{};
+    final rawStoreAssignments = raw['storeAssignments'];
+    if (rawStoreAssignments is Map) {
+      rawStoreAssignments.forEach((key, value) {
+        final k = key.toString().trim();
+        if (k.isEmpty || value is! List) return;
+        final list = <Assignment>[];
+        for (final item in value) {
+          if (item is! Map) continue;
+          final a = Assignment.fromMap(asStringMap(item));
+          if (a.driverId.isNotEmpty) list.add(a);
+        }
+        if (list.isNotEmpty) storeAssignments[k] = list;
+      });
+    }
+
+    final storeFees = <String, double>{};
+    final rawStoreFees = raw['storeFees'];
+    if (rawStoreFees is Map) {
+      rawStoreFees.forEach((key, value) {
+        final k = key.toString().trim();
+        if (k.isEmpty) return;
+        final fee = asNum(value);
+        if (fee >= 0) storeFees[k] = fee;
+      });
+    }
+
     final log = <DeliveryLogEntry>[];
     final rawLog = raw['log'];
     if (rawLog is List) {
@@ -509,6 +591,8 @@ class FoodData {
     return FoodData(
       drivers: drivers,
       assignments: assignments,
+      storeAssignments: storeAssignments,
+      storeFees: storeFees,
       log: log,
       updatedAtMs: asMillis(raw['updatedAtMs'] ?? raw['updatedAt']),
       updatedByName: asText(raw['updatedByName']).trim(),
@@ -516,7 +600,45 @@ class FoodData {
     );
   }
 
+  /// (قديم) التعيينات على مستوى المدينة فقط.
   List<Assignment> assignmentsFor(String cityName) {
     return assignments[cityName.trim()] ?? const <Assignment>[];
+  }
+
+  /// تعيينات مدينة+مطعم (المفتاح المركب).
+  List<Assignment> storeAssignmentsFor(String cityName, String storeId) {
+    return storeAssignments[FoodStoreKey.make(cityName, storeId)] ??
+        const <Assignment>[];
+  }
+
+  /// كل تعيينات المدينة من التعيينات الجديدة (كل المطاعم)، مفلطحة.
+  List<Assignment> storeAssignmentsForCity(String cityName) {
+    final city = cityName.trim();
+    final out = <Assignment>[];
+    storeAssignments.forEach((key, list) {
+      final parsed = FoodStoreKey.parse(key);
+      if (parsed.city == city) out.addAll(list);
+    });
+    return out;
+  }
+
+  /// سعر توصيل العميل لمطعم محدد داخل مدينة. يرجع null إذا لم يُسجَّل.
+  double? storeFeeFor(String cityName, String storeId) {
+    return storeFees[FoodStoreKey.make(cityName, storeId)];
+  }
+
+  /// عدد المطاعم التي لديها تعيين/سعر في مدينة.
+  int assignedStoreCountForCity(String cityName) {
+    final city = cityName.trim();
+    final keys = <String>{};
+    storeAssignments.forEach((key, list) {
+      final p = FoodStoreKey.parse(key);
+      if (p.city == city && list.isNotEmpty) keys.add(p.storeId);
+    });
+    storeFees.forEach((key, _) {
+      final p = FoodStoreKey.parse(key);
+      if (p.city == city && p.storeId.isNotEmpty) keys.add(p.storeId);
+    });
+    return keys.length;
   }
 }

@@ -210,9 +210,9 @@ class CityDetailView extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           SectionTitle(
-            'السواقون المعيّنون على «$cityName» (${assignments.length})',
+            'تعيينات المطاعم داخل «$cityName»',
             trailing: SoftActionButton(
-              label: 'إضافة سواق',
+              label: 'تعيين سواق لمطعم',
               icon: Icons.add_rounded,
               color: ChzColors.foodOrangeLight,
               background: const Color(0x26FF7A00),
@@ -220,22 +220,18 @@ class CityDetailView extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
+          _StoreAssignmentsSection(cityName: cityName, city: city),
+          const SizedBox(height: 16),
+          SectionTitle(
+            'تعيينات قديمة على مستوى المدينة (${assignments.length})',
+            trailing: null,
+          ),
+          const SizedBox(height: 10),
           if (assignments.isEmpty && orphanAssignments.isEmpty)
-            ChzCard(
-              child: Column(
-                children: [
-                  const SectionEmpty(
-                    icon: '🛵',
-                    text: 'لم يُعيَّن أي سواق على هذه المنطقة بعد.\nأضف سواقاً وحدّد مبلغ التوصيل الخاص به في هذه المنطقة.',
-                  ),
-                  const SizedBox(height: 4),
-                  GradientButton(
-                    label: 'إضافة سواق للمنطقة',
-                    icon: Icons.person_add_alt_1_rounded,
-                    gradient: ChzColors.foodGradient,
-                    onPressed: () => showAddAssignmentDialog(context, cityName: cityName),
-                  ),
-                ],
+            const ChzCard(
+              child: SectionEmpty(
+                icon: '🛵',
+                text: 'لا توجد تعيينات قديمة على مستوى المدينة. استخدم "تعيين سواق لمطعم" للتعيين الجديد حسب المدينة+المطعم.',
               ),
             )
           else
@@ -254,7 +250,7 @@ class CityDetailView extends StatelessWidget {
                         cityName: cityName,
                         driverId: a.driverId,
                       ),
-                      onRemove: () => _remove(context, c, a),
+                      onRemove: () => _removeLegacy(context, c, a),
                       onToggleDriver: () => _toggleDriver(context, c, a.driverId),
                     ),
                   ),
@@ -264,7 +260,7 @@ class CityDetailView extends StatelessWidget {
                     child: _OrphanRow(
                       cityName: cityName,
                       assignment: a,
-                      onRemove: () => _remove(context, c, a),
+                      onRemove: () => _removeLegacy(context, c, a),
                     ),
                   ),
               ],
@@ -302,7 +298,7 @@ class CityDetailView extends StatelessWidget {
     );
   }
 
-  Future<void> _remove(BuildContext context, FoodController c, Assignment a) async {
+  Future<void> _removeLegacy(BuildContext context, FoodController c, Assignment a) async {
     final d = c.driverById(a.driverId);
     final ok = await showConfirmDialog(
       context,
@@ -678,3 +674,176 @@ class _OrphanRow extends StatelessWidget {
     );
   }
 }
+
+class _StoreAssignmentsSection extends StatefulWidget {
+  const _StoreAssignmentsSection({required this.cityName, required this.city});
+  final String cityName;
+  final CityInfo city;
+  @override
+  State<_StoreAssignmentsSection> createState() => _StoreAssignmentsSectionState();
+}
+
+class _StoreAssignmentsSectionState extends State<_StoreAssignmentsSection> {
+  late Future<Map<String, dynamic>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = FoodScope.read(context).loadConfig('food_restaurants');
+  }
+
+  String _storeCity(Map<String, dynamic> m) {
+    final direct = asText(m['city'] ?? m['area'] ?? m['zone']).trim();
+    if (direct.isNotEmpty) return direct;
+    final addr = asText(m['address']).trim();
+    for (final sep in const ['—', '–', '-', '|']) {
+      final i = addr.indexOf(sep);
+      if (i > 0) { final tail = addr.substring(i + sep.length).trim(); if (tail.isNotEmpty) return tail; }
+    }
+    return '';
+  }
+  String _storeId(Map<String, dynamic> m, int index) { final id = asText(m['id']).trim(); if (id.isNotEmpty) return id; final name = asText(m['name']).trim(); return name.isNotEmpty ? 'store_${name}_$index' : 'store_$index'; }
+  String _storeName(Map<String, dynamic> m) => asText(m['name']).trim();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = FoodScope.of(context);
+    return FutureBuilder<Map<String, dynamic>>(
+      future: _future,
+      builder: (context, snap) {
+        final raw = snap.data ?? const <String, dynamic>{};
+        final list = raw['list'];
+        final stores = <Map<String, dynamic>>[];
+        if (list is List) {
+          for (final item in list) {
+            if (item is! Map) continue;
+            final m = Map<String, dynamic>.from(item);
+            if (m['active'] is bool && m['active'] == false) continue;
+            final name = _storeName(m);
+            if (name.isEmpty) continue;
+            final sc = _storeCity(m);
+            if (sc.isEmpty || sc == widget.cityName || sc == 'عدن') stores.add(m);
+          }
+        }
+        final effective = stores.isEmpty && list is List
+            ? [for (final item in list) if (item is Map) Map<String, dynamic>.from(item)].where((m) => _storeName(m).isNotEmpty).toList()
+            : stores;
+
+        if (snap.connectionState == ConnectionState.waiting) {
+          return const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator(color: ChzColors.foodOrange)));
+        }
+
+        // Build rows for stores that have assignments or a custom fee; also show all stores compactly.
+        final rows = <Widget>[];
+        for (var i = 0; i < effective.length; i++) {
+          final m = effective[i];
+          final storeId = _storeId(m, i);
+          final storeName = _storeName(m);
+          final assignments = c.validStoreAssignmentsFor(widget.cityName, storeId);
+          final fee = c.storeFeeFor(widget.cityName, storeId);
+          // show stores that have assignment/fee, or show first ones as manageable list
+          final hasData = assignments.isNotEmpty || fee != null;
+          if (!hasData) continue;
+          rows.add(Padding(
+            padding: const EdgeInsets.only(bottom: 9),
+            child: ChzCard(
+              padding: const EdgeInsets.all(12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(children: [
+                  const Text('🏪', style: TextStyle(fontSize: 18)),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(storeName, style: const TextStyle(fontFamily: 'Tajawal', fontSize: 13.5, fontWeight: FontWeight.w900, color: Colors.white))),
+                  Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5), decoration: BoxDecoration(color: const Color(0x1FFF7A00), borderRadius: BorderRadius.circular(10), border: Border.all(color: const Color(0x55FF7A00))), child: Text(fee == null ? 'سعر افتراضي: ${formatMoney(widget.city.fee)}' : 'سعر العميل: ${formatMoney(fee)}', style: const TextStyle(fontFamily: 'Tajawal', fontSize: 10.5, fontWeight: FontWeight.w800, color: ChzColors.foodOrangeLight))),
+                ]),
+                const SizedBox(height: 8),
+                if (assignments.isEmpty)
+                  const Text('لا يوجد سواق معيّن لهذا المطعم بعد.', style: TextStyle(fontFamily: 'Tajawal', fontSize: 11, color: ChzColors.violet))
+                else
+                  for (final a in assignments)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: _StoreAssignmentRow(
+                        assignment: a,
+                        driver: c.driverById(a.driverId),
+                        cityName: widget.cityName,
+                        storeId: storeId,
+                        storeName: storeName,
+                      ),
+                    ),
+                const SizedBox(height: 6),
+                Wrap(spacing: 7, runSpacing: 7, children: [
+                  SoftActionButton(label: 'إضافة سواق', icon: Icons.person_add_alt_1_rounded, color: ChzColors.foodOrangeLight, background: const Color(0x26FF7A00), onTap: () => showAddAssignmentDialog(context, cityName: widget.cityName, initialStoreId: storeId)),
+                  SoftActionButton(label: 'سعر العميل', icon: Icons.edit_rounded, color: ChzColors.blueLight, background: const Color(0x263B82F6), onTap: () => showEditStoreFeeDialog(context, cityName: widget.cityName, storeId: storeId, storeName: storeName)),
+                ]),
+              ]),
+            ),
+          ));
+        }
+
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (rows.isEmpty)
+            ChzCard(child: Column(children: [
+              const SectionEmpty(icon: '🏪', text: 'لم يتم تعيين سواقين على مطاعم محددة بعد. اختر "تعيين سواق لمطعم" وحدد المدينة والمطعم والسعر.'),
+              const SizedBox(height: 6),
+              GradientButton(label: 'تعيين سواق لمطعم', icon: Icons.person_add_alt_1_rounded, gradient: ChzColors.foodGradient, onPressed: () => showAddAssignmentDialog(context, cityName: widget.cityName)),
+            ]))
+          else ...rows,
+          if (effective.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              collapsedIconColor: ChzColors.violet,
+              iconColor: ChzColors.foodOrangeLight,
+              title: Text('كل مطاعم المنطقة (${effective.length}) — تعيين/تسعير', style: const TextStyle(fontFamily: 'Tajawal', fontSize: 12.5, fontWeight: FontWeight.w800, color: ChzColors.violetSoft)),
+              children: [
+                for (var i = 0; i < effective.length; i++)
+                  Builder(builder: (context) {
+                    final m = effective[i]; final storeId = _storeId(m, i); final storeName = _storeName(m);
+                    final fee = c.storeFeeFor(widget.cityName, storeId);
+                    final count = c.validStoreAssignmentsFor(widget.cityName, storeId).length;
+                    return ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(storeName, style: const TextStyle(fontFamily: 'Tajawal', fontSize: 12.5, fontWeight: FontWeight.w700, color: Colors.white)),
+                      subtitle: Text(fee == null ? 'سعر العميل: افتراضي (${formatMoney(widget.city.fee)})' : 'سعر العميل: ${formatMoney(fee)} · سواقين: $count', style: const TextStyle(fontFamily: 'Tajawal', fontSize: 10.5, color: ChzColors.violet)),
+                      trailing: TextButton(onPressed: () => showAddAssignmentDialog(context, cityName: widget.cityName, initialStoreId: storeId), child: const Text('تعيين', style: TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w800, color: ChzColors.foodOrangeLight))),
+                    );
+                  }),
+              ],
+            ),
+          ],
+        ]);
+      },
+    );
+  }
+}
+
+class _StoreAssignmentRow extends StatelessWidget {
+  const _StoreAssignmentRow({required this.assignment, required this.driver, required this.cityName, required this.storeId, required this.storeName});
+  final Assignment assignment; final DriverRecord? driver; final String cityName; final String storeId; final String storeName;
+  @override
+  Widget build(BuildContext context) {
+    final c = FoodScope.read(context);
+    final d = driver;
+    final name = d?.name ?? 'سواق محذوف';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(color: const Color(0x140A0825), borderRadius: BorderRadius.circular(10), border: Border.all(color: ChzColors.borderSoft)),
+      child: Row(children: [
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(name, style: TextStyle(fontFamily: 'Tajawal', fontSize: 12.5, fontWeight: FontWeight.w800, color: d == null ? ChzColors.redLight : Colors.white)),
+          Text('مبلغ السواق: ${formatMoney(assignment.amount)}', style: const TextStyle(fontFamily: 'Tajawal', fontSize: 10.5, color: ChzColors.violet)),
+        ])),
+        IconButton(icon: const Icon(Icons.edit_rounded, size: 18, color: ChzColors.blueLight), onPressed: () => showEditAssignmentDialog(context, cityName: cityName, driverId: assignment.driverId, storeId: storeId, storeName: storeName), tooltip: 'تعديل المبلغ'),
+        IconButton(icon: const Icon(Icons.remove_circle_outline_rounded, size: 18, color: ChzColors.redLight), onPressed: () async {
+          final ok = await showConfirmDialog(context, title: 'إزالة التعيين', message: 'إزالة «$name» من «$storeName» ($cityName)؟', confirmLabel: 'إزالة', danger: true);
+          if (!ok) return;
+          final res = await c.removeStoreAssignment(city: cityName, storeId: storeId, storeName: storeName, driverId: assignment.driverId);
+          if (!context.mounted) return;
+          showChzSnack(context, res.isOk ? '✅ ${res.message ?? 'تمت الإزالة'}' : '⚠️ ${res.error}', error: !res.isOk);
+        }, tooltip: 'إزالة'),
+      ]),
+    );
+  }
+}
+

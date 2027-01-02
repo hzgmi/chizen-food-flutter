@@ -8,6 +8,7 @@ import '../core/diag.dart';
 import '../core/format.dart';
 import '../data/firebase_bootstrap.dart';
 import '../data/food_models.dart';
+import '../data/food_order_models.dart';
 import '../data/food_service.dart';
 
 enum FoodStatus { booting, signedOut, loading, ready, failure }
@@ -41,6 +42,10 @@ class FoodController extends ChangeNotifier {
   FoodData data = FoodData.empty;
   List<CityInfo> cities = <CityInfo>[];
   List<ExistingDeliveryUser> existingUsers = <ExistingDeliveryUser>[];
+  List<FoodOrder> foodOrders = <FoodOrder>[];
+  bool loadingOrders = false;
+  String? ordersError;
+  StreamSubscription<List<Map<String, dynamic>>>? _ordersSub;
 
   final Set<String> _busy = <String>{};
 
@@ -76,6 +81,16 @@ class FoodController extends ChangeNotifier {
 
   List<Assignment> assignmentsFor(String city) => data.assignmentsFor(city);
 
+  List<Assignment> storeAssignmentsFor(String city, String storeId) =>
+      data.storeAssignmentsFor(city, storeId);
+
+  List<Assignment> storeAssignmentsForCity(String city) =>
+      data.storeAssignmentsForCity(city);
+
+  double? storeFeeFor(String city, String storeId) => data.storeFeeFor(city, storeId);
+
+  int assignedStoreCountForCity(String city) => data.assignedStoreCountForCity(city);
+
   CityInfo? cityByName(String name) {
     final target = name.trim();
     for (final c in cities) {
@@ -84,7 +99,7 @@ class FoodController extends ChangeNotifier {
     return null;
   }
 
-  /// التعيينات الصالحة (سواقها موجود) في مدينة ما.
+  /// التعيينات الصالحة (سواقها موجود) في مدينة ما (قديم - مستوى المدينة).
   List<Assignment> validAssignmentsFor(String city) {
     return data
         .assignmentsFor(city)
@@ -92,19 +107,52 @@ class FoodController extends ChangeNotifier {
         .toList(growable: false);
   }
 
-  /// عدد السواقين النشطين المعيّنين على مدينة.
+  /// التعيينات الصالحة لمطعم داخل مدينة.
+  List<Assignment> validStoreAssignmentsFor(String city, String storeId) {
+    return data
+        .storeAssignmentsFor(city, storeId)
+        .where((a) => driverById(a.driverId) != null)
+        .toList(growable: false);
+  }
+
+  /// كل التعيينات الصالحة على مستوى المدينة (قديم + كل مطاعم المدينة).
+  List<Assignment> validAllAssignmentsForCity(String city) {
+    final out = <Assignment>[];
+    final seen = <String>{};
+    for (final a in validAssignmentsFor(city)) {
+      final k = '${a.driverId}|legacy|${city.trim()}';
+      if (seen.add(k)) out.add(a);
+    }
+    for (final a in storeAssignmentsForCity(city)) {
+      if (driverById(a.driverId) == null) continue;
+      final k = '${a.driverId}|${a.storeId}|${city.trim()}';
+      if (seen.add(k)) out.add(a);
+    }
+    return out;
+  }
+
+  /// عدد السواقين النشطين المعيّنين على مدينة (يشمل تعيينات المطاعم).
   int activeDriversInCity(String city) {
-    var n = 0;
+    final ids = <String>{};
     for (final a in validAssignmentsFor(city)) {
       final d = driverById(a.driverId);
-      if (d != null && d.active) n++;
+      if (d != null && d.active) ids.add(d.id);
     }
-    return n;
+    for (final a in storeAssignmentsForCity(city)) {
+      final d = driverById(a.driverId);
+      if (d != null && d.active) ids.add(d.id);
+    }
+    return ids.length;
   }
 
   int get driversWithAssignments {
     final ids = <String>{};
     for (final list in data.assignments.values) {
+      for (final a in list) {
+        if (driverById(a.driverId) != null) ids.add(a.driverId);
+      }
+    }
+    for (final list in data.storeAssignments.values) {
       for (final a in list) {
         if (driverById(a.driverId) != null) ids.add(a.driverId);
       }
@@ -119,13 +167,21 @@ class FoodController extends ChangeNotifier {
         assigned.add(a.driverId);
       }
     }
+    for (final list in data.storeAssignments.values) {
+      for (final a in list) {
+        assigned.add(a.driverId);
+      }
+    }
     return data.drivers.where((d) => !assigned.contains(d.id)).length;
   }
 
   int get totalAssignments {
     var n = 0;
-    for (final city in cities) {
-      n += validAssignmentsFor(city.name).length;
+    for (final list in data.assignments.values) {
+      n += list.where((a) => driverById(a.driverId) != null).length;
+    }
+    for (final list in data.storeAssignments.values) {
+      n += list.where((a) => driverById(a.driverId) != null).length;
     }
     return n;
   }
@@ -150,9 +206,12 @@ class FoodController extends ChangeNotifier {
     return sum / cities.length;
   }
 
-  /// إحصائيات مبلغ التوصيل لسواقين في مدينة (للتعيينات الصالحة).
+  /// إحصائيات مبلغ التوصيل لسواقين في مدينة (للتعيينات الصالحة القديمة + الجديدة).
   ({double min, double max, double avg})? amountStatsFor(String city) {
-    final list = validAssignmentsFor(city);
+    final list = <Assignment>[
+      ...validAssignmentsFor(city),
+      ...storeAssignmentsForCity(city).where((a) => driverById(a.driverId) != null),
+    ];
     if (list.isEmpty) return null;
     var min = list.first.amount;
     var max = list.first.amount;
@@ -239,6 +298,8 @@ class FoodController extends ChangeNotifier {
   void _cancelLive() {
     _liveSub?.cancel();
     _liveSub = null;
+    _ordersSub?.cancel();
+    _ordersSub = null;
   }
 
   Future<void> _onAuthChanged(User? user) async {
@@ -368,6 +429,9 @@ class FoodController extends ChangeNotifier {
     data = FoodData.empty;
     cities = <CityInfo>[];
     existingUsers = <ExistingDeliveryUser>[];
+    foodOrders = <FoodOrder>[];
+    ordersError = null;
+    loadingOrders = false;
     existingLoaded = false;
     loadingExisting = false;
     lastLoadedAt = null;
@@ -387,6 +451,21 @@ class FoodController extends ChangeNotifier {
       },
       onError: (Object e) {
         Diag.trace('live stream error: $e');
+      },
+    );
+    _ordersSub = service.watchFoodOrders().listen(
+      (rows) {
+        if (_disposed || status != FoodStatus.ready) return;
+        foodOrders = rows.map((m) => FoodOrder(m['id']?.toString() ?? '', m)).toList();
+        ordersError = null;
+        loadingOrders = false;
+        _notify();
+      },
+      onError: (Object e) {
+        if (_disposed) return;
+        ordersError = friendlyError(e);
+        loadingOrders = false;
+        _notify();
       },
     );
   }
@@ -677,6 +756,96 @@ class FoodController extends ChangeNotifier {
     );
   }
 
+  Future<FoodActionResult> assignDriverToStore({
+    required String city,
+    required String storeId,
+    required String storeName,
+    required String driverId,
+    required double amount,
+    double? customerFee,
+  }) async {
+    final actor = me;
+    final service = _service;
+    if (actor == null || service == null) return _noAuth();
+    return _act(
+      'assign_${city}_${storeId}_$driverId',
+      () => service.assignDriverToStore(
+        actor,
+        city: city,
+        storeId: storeId,
+        storeName: storeName,
+        driverId: driverId,
+        amount: amount,
+        customerFee: customerFee,
+      ),
+    );
+  }
+
+  Future<FoodActionResult> updateStoreAssignmentAmount({
+    required String city,
+    required String storeId,
+    required String storeName,
+    required String driverId,
+    required double amount,
+  }) async {
+    final actor = me;
+    final service = _service;
+    if (actor == null || service == null) return _noAuth();
+    return _act(
+      'assign_${city}_${storeId}_$driverId',
+      () => service.updateStoreAssignmentAmount(
+        actor,
+        city: city,
+        storeId: storeId,
+        storeName: storeName,
+        driverId: driverId,
+        amount: amount,
+      ),
+    );
+  }
+
+  Future<FoodActionResult> removeStoreAssignment({
+    required String city,
+    required String storeId,
+    required String storeName,
+    required String driverId,
+  }) async {
+    final actor = me;
+    final service = _service;
+    if (actor == null || service == null) return _noAuth();
+    return _act(
+      'assign_${city}_${storeId}_$driverId',
+      () => service.removeStoreAssignment(
+        actor,
+        city: city,
+        storeId: storeId,
+        storeName: storeName,
+        driverId: driverId,
+      ),
+    );
+  }
+
+  Future<FoodActionResult> updateStoreFee({
+    required String city,
+    required String storeId,
+    required String storeName,
+    required double newFee,
+  }) async {
+    final actor = me;
+    final service = _service;
+    if (actor == null || service == null) return _noAuth();
+    return _act(
+      'storefee_${city}_$storeId',
+      () => service.updateStoreFee(
+        actor,
+        city: city,
+        storeId: storeId,
+        storeName: storeName,
+        newFee: newFee,
+      ),
+    );
+  }
+
   Future<FoodActionResult> updateCityFee({
     required String city,
     required double newFee,
@@ -756,6 +925,70 @@ class FoodController extends ChangeNotifier {
     loadingExisting = false;
     _notify();
     return err;
+  }
+
+  // ───────────────────────── food orders ─────────────────────────
+
+  List<FoodOrder> get pendingFoodOrders => foodOrders.where((o) {
+    final s = o.status.toLowerCase();
+    final wf = o.workflowStatus.toLowerCase();
+    return s != 'delivered' && s != 'cancelled' && wf != 'delivered' && wf != 'cancelled';
+  }).toList(growable: false);
+
+  Future<void> refreshOrders() async {
+    final service = _service;
+    if (service == null) return;
+    loadingOrders = true;
+    _notify();
+    try {
+      final rows = await service.fetchFoodOrders();
+      foodOrders = rows.map((m) => FoodOrder(m['id']?.toString() ?? '', m)).toList();
+      ordersError = null;
+    } catch (e) {
+      ordersError = friendlyError(e);
+    }
+    loadingOrders = false;
+    _notify();
+  }
+
+  Future<FoodActionResult> confirmFoodOrderPayment(String orderId) async {
+    final actor = me;
+    final service = _service;
+    if (actor == null || service == null) return _noAuth();
+    return _act('order_pay_$orderId', () => service.confirmFoodOrderPayment(actor, orderId: orderId));
+  }
+
+  Future<FoodActionResult> confirmAndDispatchFoodOrder({
+    required String orderId,
+    required DriverRecord driver,
+    required String storeName,
+    required String city,
+  }) async {
+    final actor = me;
+    final service = _service;
+    if (actor == null || service == null) return _noAuth();
+    return _act('order_dispatch_$orderId', () => service.confirmAndDispatchFoodOrder(actor, orderId: orderId, driver: driver, storeName: storeName, city: city));
+  }
+
+  Future<FoodActionResult> markRestaurantNotified({required String orderId, required String storeName, required String message}) async {
+    final actor = me;
+    final service = _service;
+    if (actor == null || service == null) return _noAuth();
+    return _act('order_rest_$orderId', () => service.markRestaurantNotified(actor, orderId: orderId, storeName: storeName, message: message));
+  }
+
+  DriverRecord? findDriverForStore({required String city, required String storeId}) {
+    final list = data.storeAssignmentsFor(city, storeId);
+    for (final a in list) {
+      final d = driverById(a.driverId);
+      if (d != null && d.active) return d;
+    }
+    // fallback: legacy city assignment
+    for (final a in data.assignmentsFor(city)) {
+      final d = driverById(a.driverId);
+      if (d != null && d.active) return d;
+    }
+    return null;
   }
 
   @override

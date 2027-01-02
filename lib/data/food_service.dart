@@ -447,6 +447,14 @@ class FoodService {
             if (e.value.isNotEmpty)
               e.key: e.value.map((a) => a.toMap()).toList(),
         },
+        'storeAssignments': <String, dynamic>{
+          for (final e in draft.storeAssignments.entries)
+            if (e.value.isNotEmpty)
+              e.key: e.value.map((a) => a.toMap()).toList(),
+        },
+        'storeFees': <String, dynamic>{
+          for (final e in draft.storeFees.entries) e.key: e.value,
+        },
         'log': draft.log.map((e) => e.toMap()).toList(),
         'updatedAtMs': nowMs,
         'updatedAt': FieldValue.serverTimestamp(),
@@ -655,6 +663,18 @@ class FoodService {
         list.removeWhere((a) => a.driverId == driverId);
         if (list.length != before) removedCities.add(city);
         if (list.isEmpty) draft.assignments.remove(city);
+      }
+      final storeKeys = draft.storeAssignments.keys.toList();
+      for (final key in storeKeys) {
+        final list = draft.storeAssignments[key]!;
+        final before = list.length;
+        list.removeWhere((a) => a.driverId == driverId);
+        if (list.length != before) {
+          final p = FoodStoreKey.parse(key);
+          final label = p.storeId.isEmpty ? p.city : '${p.city} / ${p.storeId}';
+          if (!removedCities.contains(label)) removedCities.add(label);
+        }
+        if (list.isEmpty) draft.storeAssignments.remove(key);
       }
       _commit(
         batch,
@@ -884,6 +904,226 @@ class FoodService {
     });
   }
 
+  // ───────────────────────── store assignments (city + restaurant) ─────────────────────────
+
+  Future<FoodActionResult> assignDriverToStore(
+    AccountProfile actor, {
+    required String city,
+    required String storeId,
+    required String storeName,
+    required String driverId,
+    required double amount,
+    double? customerFee,
+  }) {
+    final cleanCity = city.trim();
+    final cleanStoreId = storeId.trim();
+    final cleanStoreName = storeName.trim();
+    if (cleanCity.isEmpty) {
+      return Future.value(FoodActionResult.fail('اختر المدينة أولاً'));
+    }
+    if (cleanStoreId.isEmpty) {
+      return Future.value(FoodActionResult.fail('اختر المطعم أولاً'));
+    }
+    final amt = amount < 0 ? 0.0 : amount;
+    final fee = customerFee == null ? null : (customerFee < 0 ? 0.0 : customerFee);
+    return _run((draft, batch, _pickup) async {
+      final driverIdx = draft.drivers.indexWhere((d) => d.id == driverId);
+      if (driverIdx < 0) {
+        return FoodActionResult.fail('السواق غير موجود — اختر سواقاً من القائمة');
+      }
+      final driver = draft.drivers[driverIdx];
+      final key = FoodStoreKey.make(cleanCity, cleanStoreId);
+      final list = draft.storeAssignments.putIfAbsent(key, () => <Assignment>[]);
+      if (list.any((a) => a.driverId == driverId)) {
+        return FoodActionResult.fail(
+          'السواق «${driver.name}» معيّن مسبقاً على «$cleanStoreName» في «$cleanCity» — يمكنك تعديل المبلغ',
+        );
+      }
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      list.add(
+        Assignment(
+          driverId: driverId,
+          amount: amt,
+          city: cleanCity,
+          storeId: cleanStoreId,
+          storeName: cleanStoreName,
+          assignedAt: nowMs,
+          updatedAt: nowMs,
+          assignedByName: actor.name,
+        ),
+      );
+      if (fee != null) {
+        draft.storeFees[key] = fee;
+      }
+      _commit(
+        batch,
+        draft,
+        actor,
+        action: FoodActions.driverAssigned,
+        summary:
+            'تعيين السواق «${driver.name}» على «$cleanStoreName» ($cleanCity) بمبلغ ${formatMoney(amt)}'
+            '${fee == null ? '' : ' — سعر العميل ${formatMoney(fee)}'}',
+        details: <String, dynamic>{
+          'city': cleanCity,
+          'storeId': cleanStoreId,
+          'storeName': cleanStoreName,
+          'driverId': driverId,
+          'driverName': driver.name,
+          'amount': amt,
+          if (fee != null) 'customerFee': fee,
+          'driverActive': driver.active,
+        },
+      );
+      return FoodActionResult.ok(
+        message:
+            'تم تعيين «${driver.name}» على «$cleanStoreName» ($cleanCity) بمبلغ ${formatMoney(amt)}',
+      );
+    });
+  }
+
+  Future<FoodActionResult> updateStoreAssignmentAmount(
+    AccountProfile actor, {
+    required String city,
+    required String storeId,
+    required String storeName,
+    required String driverId,
+    required double amount,
+  }) {
+    final cleanCity = city.trim();
+    final cleanStoreId = storeId.trim();
+    final cleanStoreName = storeName.trim();
+    final amt = amount < 0 ? 0.0 : amount;
+    return _run((draft, batch, _pickup) async {
+      final key = FoodStoreKey.make(cleanCity, cleanStoreId);
+      final list = draft.storeAssignments[key];
+      if (list == null) {
+        return FoodActionResult.fail('لا يوجد تعيينات على «$cleanStoreName» في «$cleanCity»');
+      }
+      final idx = list.indexWhere((a) => a.driverId == driverId);
+      if (idx < 0) {
+        return FoodActionResult.fail('التعيين غير موجود — ربما أُزيل من جهاز آخر');
+      }
+      final prev = list[idx];
+      final driverName = _nameOfDriver(draft, driverId);
+      if ((prev.amount - amt).abs() < 0.005) {
+        return FoodActionResult.fail('المبلغ لم يتغير');
+      }
+      list[idx] = prev.copyWith(
+        amount: amt,
+        city: cleanCity,
+        storeId: cleanStoreId,
+        storeName: cleanStoreName,
+        updatedAt: DateTime.now().millisecondsSinceEpoch,
+      );
+      _commit(
+        batch,
+        draft,
+        actor,
+        action: FoodActions.assignmentUpdated,
+        summary:
+            'تعديل مبلغ توصيل السواق «$driverName» في «$cleanStoreName» ($cleanCity) من ${formatMoney(prev.amount)} إلى ${formatMoney(amt)}',
+        details: <String, dynamic>{
+          'city': cleanCity,
+          'storeId': cleanStoreId,
+          'storeName': cleanStoreName,
+          'driverId': driverId,
+          'driverName': driverName,
+          'oldAmount': prev.amount,
+          'newAmount': amt,
+        },
+      );
+      return FoodActionResult.ok(
+        message: 'تم تحديث مبلغ «$driverName» في «$cleanStoreName» إلى ${formatMoney(amt)}',
+      );
+    });
+  }
+
+  Future<FoodActionResult> removeStoreAssignment(
+    AccountProfile actor, {
+    required String city,
+    required String storeId,
+    required String storeName,
+    required String driverId,
+  }) {
+    final cleanCity = city.trim();
+    final cleanStoreId = storeId.trim();
+    final cleanStoreName = storeName.trim();
+    return _run((draft, batch, _pickup) async {
+      final key = FoodStoreKey.make(cleanCity, cleanStoreId);
+      final list = draft.storeAssignments[key];
+      if (list == null) {
+        return FoodActionResult.fail('لا يوجد تعيينات على «$cleanStoreName» في «$cleanCity»');
+      }
+      final idx = list.indexWhere((a) => a.driverId == driverId);
+      if (idx < 0) {
+        return FoodActionResult.fail('التعيين غير موجود — ربما أُزيل من جهاز آخر');
+      }
+      final driverName = _nameOfDriver(draft, driverId);
+      final removed = list.removeAt(idx);
+      if (list.isEmpty) draft.storeAssignments.remove(key);
+      _commit(
+        batch,
+        draft,
+        actor,
+        action: FoodActions.assignmentRemoved,
+        summary: 'إزالة السواق «$driverName» من «$cleanStoreName» ($cleanCity)',
+        details: <String, dynamic>{
+          'city': cleanCity,
+          'storeId': cleanStoreId,
+          'storeName': cleanStoreName,
+          'driverId': driverId,
+          'driverName': driverName,
+          'amount': removed.amount,
+        },
+      );
+      return FoodActionResult.ok(
+        message: 'تمت إزالة «$driverName» من «$cleanStoreName» ($cleanCity)',
+      );
+    });
+  }
+
+  Future<FoodActionResult> updateStoreFee(
+    AccountProfile actor, {
+    required String city,
+    required String storeId,
+    required String storeName,
+    required double newFee,
+  }) {
+    final cleanCity = city.trim();
+    final cleanStoreId = storeId.trim();
+    final cleanStoreName = storeName.trim();
+    final fee = newFee < 0 ? 0.0 : newFee;
+    if (cleanCity.isEmpty || cleanStoreId.isEmpty) {
+      return Future.value(FoodActionResult.fail('المدينة أو المطعم غير محدد'));
+    }
+    return _run((draft, batch, _pickup) async {
+      final key = FoodStoreKey.make(cleanCity, cleanStoreId);
+      final oldFee = draft.storeFees[key];
+      if (oldFee != null && (oldFee - fee).abs() < 0.005) {
+        return FoodActionResult.fail('سعر التوصيل لم يتغير');
+      }
+      draft.storeFees[key] = fee;
+      _commit(
+        batch,
+        draft,
+        actor,
+        action: FoodActions.storeFeeUpdated,
+        summary:
+            'تعديل سعر توصيل «$cleanStoreName» في «$cleanCity» للعميل من ${formatMoney(oldFee ?? 0)} إلى ${formatMoney(fee)}',
+        details: <String, dynamic>{
+          'city': cleanCity,
+          'storeId': cleanStoreId,
+          'storeName': cleanStoreName,
+          'oldFee': oldFee ?? 0,
+          'newFee': fee,
+        },
+      );
+      return FoodActionResult.ok(
+        message: 'تم تحديث سعر توصيل «$cleanStoreName» في «$cleanCity» إلى ${formatMoney(fee)}',
+      );
+    });
+  }
+
   // ───────────────────────── city fee ─────────────────────────
 
   /// تحديث سعر توصيل شيزن فود للعميل في منطقة من مناطق عدن
@@ -1012,6 +1252,196 @@ class FoodService {
       return 'فشل حفظ مناطق التسليم: ${friendlyError(e)}';
     }
   }
+
+  // ───────────────────────── food orders ─────────────────────────
+
+  Future<List<Map<String, dynamic>>> fetchFoodOrders({int limit = 120}) async {
+    // طلبات شيزن فود: نجلب الأحدث ثم نرشّح محلياً (تجنب قيود الفهارس المركبة).
+    final snap = await db.collection('orders').orderBy('createdAt', descending: true).limit(limit).get();
+    final out = <Map<String, dynamic>>[];
+    for (final doc in snap.docs) {
+      final m = Map<String, dynamic>.from(doc.data());
+      m['id'] = doc.id;
+      final isFood = m['isFoodOrder'] == true || asText(m['orderScope']).trim() == 'food';
+      if (!isFood) continue;
+      out.add(m);
+    }
+    out.sort((a, b) => asMillis(b['createdAt']).compareTo(asMillis(a['createdAt'])));
+    return out;
+  }
+
+  Stream<List<Map<String, dynamic>>> watchFoodOrders({int limit = 120}) {
+    if (FirebaseBootstrap.noEventChannels) {
+      return _pollFoodOrders(limit: limit);
+    }
+    return db.collection('orders').orderBy('createdAt', descending: true).limit(limit).snapshots().map((snap) {
+      final out = <Map<String, dynamic>>[];
+      for (final doc in snap.docs) {
+        final m = Map<String, dynamic>.from(doc.data());
+        m['id'] = doc.id;
+        final isFood = m['isFoodOrder'] == true || asText(m['orderScope']).trim() == 'food';
+        if (!isFood) continue;
+      out.add(m);
+      }
+      out.sort((a, b) => asMillis(b['createdAt']).compareTo(asMillis(a['createdAt'])));
+      return out;
+    });
+  }
+
+  Stream<List<Map<String, dynamic>>> _pollFoodOrders({int limit = 120}) async* {
+    try { yield await fetchFoodOrders(limit: limit); } catch (_) {}
+    await for (final _ in Stream<void>.periodic(pollInterval)) {
+      try { yield await fetchFoodOrders(limit: limit); } catch (_) {}
+    }
+  }
+
+  Future<FoodActionResult> confirmFoodOrderPayment(AccountProfile actor, {required String orderId}) async {
+    try {
+      final ref = db.collection('orders').doc(orderId);
+      final snap = await ref.get();
+      if (!snap.exists) return FoodActionResult.fail('الطلب غير موجود');
+      final data = asStringMap(snap.data());
+      final isFood = data['isFoodOrder'] == true || asText(data['orderScope']).trim() == 'food';
+      if (!isFood) return FoodActionResult.fail('هذا ليس طلب شيزن فود');
+      final payment = asStringMap(data['payment']);
+      final pStatus = asText(payment['status']).trim().toLowerCase();
+      if (pStatus == 'verified' || pStatus == 'paid' || pStatus == 'confirmed') {
+        return FoodActionResult.ok(message: 'الدفع مؤكد بالفعل');
+      }
+      final receipt = asText(payment['receiptUrl']).trim();
+      final isCod = pStatus == 'cod';
+      if (!isCod && receipt.isEmpty) return FoodActionResult.fail('لا يوجد سند دفع لهذا الطلب');
+      await ref.update(<String, dynamic>{
+        'payment.status': 'verified',
+        'payment.verifiedBy': actor.uid,
+        'payment.verifiedAt': FieldValue.serverTimestamp(),
+        'payment.verifiedByName': actor.name,
+        'status': 'payment_verified',
+        'workflowStatus': 'payment_confirmed',
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      return FoodActionResult.ok(message: 'تم تأكيد الدفع');
+    } catch (e) {
+      return FoodActionResult.fail(friendlyError(e));
+    }
+  }
+
+  Future<FoodActionResult> confirmAndDispatchFoodOrder(
+    AccountProfile actor, {
+    required String orderId,
+    required DriverRecord driver,
+    required String storeName,
+    required String city,
+  }) async {
+    try {
+      final ref = db.collection('orders').doc(orderId);
+      final snap = await ref.get();
+      if (!snap.exists) return FoodActionResult.fail('الطلب غير موجود');
+      final data = asStringMap(snap.data());
+      final isFood = data['isFoodOrder'] == true || asText(data['orderScope']).trim() == 'food';
+      if (!isFood) return FoodActionResult.fail('هذا ليس طلب شيزن فود');
+
+      final payment = asStringMap(data['payment']);
+      final pStatus = asText(payment['status']).trim().toLowerCase();
+      final isCod = pStatus == 'cod';
+      final isVerified = pStatus == 'verified' || pStatus == 'paid' || pStatus == 'confirmed';
+      final receipt = asText(payment['receiptUrl']).trim();
+      if (!isCod && !isVerified && receipt.isEmpty) {
+        return FoodActionResult.fail('لا يوجد سند دفع. لا يمكن التأكيد قبل رفع/تأكيد السند.');
+      }
+
+      // تأكيد الأقسام (فود) حتى يظهر الطلب جاهزاً في تدفق التوصيل
+      final catsRaw = data['categories'];
+      final updates = <String, dynamic>{
+        'status': 'preparing',
+        'workflowStatus': 'preparing',
+        'fulfillmentStage': 'preparing',
+        'allCategoriesConfirmed': true,
+        'deliveryMgrId': driver.sourceUid.isNotEmpty ? driver.sourceUid : driver.id,
+        'deliveryMgrName': driver.name,
+        'deliveryMgrPhone': driver.phone,
+        'foodDispatch': <String, dynamic>{
+          'driverId': driver.id,
+          'driverSourceUid': driver.sourceUid,
+          'driverName': driver.name,
+          'driverPhone': driver.phone,
+          'city': city,
+          'storeName': storeName,
+          'dispatchedAt': DateTime.now().millisecondsSinceEpoch,
+          'dispatchedBy': actor.uid,
+          'dispatchedByName': actor.name,
+        },
+        'foodDispatchAt': FieldValue.serverTimestamp(),
+        'foodDispatchedBy': actor.uid,
+        'foodDispatchedByName': actor.name,
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+      if (catsRaw is Map) {
+        catsRaw.forEach((k, v) {
+          updates['categories.$k.status'] = 'confirmed';
+          updates['categoryStatus.$k'] = 'confirmed';
+        });
+      }
+      if (!isCod && !isVerified) {
+        updates['payment.status'] = 'verified';
+        updates['payment.verifiedBy'] = actor.uid;
+        updates['payment.verifiedAt'] = FieldValue.serverTimestamp();
+        updates['payment.verifiedByName'] = actor.name;
+        updates['payment.note'] = 'تم التأكيد من تطبيق شيزن فود';
+      }
+
+      await ref.update(updates);
+
+      // إشعار السائق (إذا كان لديه حساب/uid)
+      final driverUid = driver.sourceUid.trim();
+      final customerName = asText(data['customerName'] ?? data['name']).trim();
+      final address = asText(data['deliveryAddress'] ?? data['address']).trim();
+      final area = asText(data['pickupArea'] ?? data['foodDeliveryArea']).trim();
+      final mapUrl = asText(data['deliveryMapUrl'] ?? asStringMap(data['deliveryInfo'])['mapUrl']).trim();
+      final total = asNum(data['total']);
+      final body = 'طلب #${orderId.length > 8 ? orderId.substring(orderId.length - 8).toUpperCase() : orderId} — $storeName\nالعميل: $customerName\nالمنطقة: $area\nالعنوان: $address\nالإجمالي: ${formatMoney(total)}${mapUrl.isNotEmpty ? '\nالخريطة: $mapUrl' : ''}';
+      if (driverUid.isNotEmpty) {
+        await db.collection('notifications').add(<String, dynamic>{
+          'userId': driverUid,
+          'title': '🛵 طلب شيزن فود جديد',
+          'body': body,
+          'type': 'order',
+          'event': 'food_order_assigned',
+          'icon': '🛵',
+          'read': false,
+          'orderId': orderId,
+          'mapUrl': mapUrl,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+        await db.collection('push_queue').add(<String, dynamic>{
+          'userId': driverUid,
+          'title': '🛵 طلب شيزن فود جديد',
+          'body': body,
+          'type': 'order',
+          'status': 'pending',
+          'data': <String, dynamic>{'orderId': orderId, 'event': 'food_order_assigned', 'mapUrl': mapUrl, 'deepLink': 'orders/$orderId'},
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
+      return FoodActionResult.ok(message: 'تم تأكيد الطلب وإرساله للسائق${driverUid.isEmpty ? ' (بدون حساب دفع — سيتم التواصل يدوياً)' : ''}');
+    } catch (e) {
+      return FoodActionResult.fail(friendlyError(e));
+    }
+  }
+
+  Future<FoodActionResult> markRestaurantNotified(AccountProfile actor, {required String orderId, required String storeName, required String message}) async {
+    try {
+      await db.collection('orders').doc(orderId).update(<String, dynamic>{
+        'restaurantNotifiedAt': FieldValue.serverTimestamp(),
+        'restaurantNotifyStatus': 'sent',
+        'restaurantNotifyMessage': message,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      return FoodActionResult.ok(message: 'تم تسجيل إشعار المطعم');
+    } catch (e) {
+      return FoodActionResult.fail(friendlyError(e));
+    }
+  }
 }
 
 String _nameOfDriver(_FoodDraft draft, String driverId) {
@@ -1026,11 +1456,15 @@ class _FoodDraft {
   _FoodDraft({
     required this.drivers,
     required this.assignments,
+    required this.storeAssignments,
+    required this.storeFees,
     required this.log,
   });
 
   final List<DriverRecord> drivers;
   final Map<String, List<Assignment>> assignments;
+  final Map<String, List<Assignment>> storeAssignments;
+  final Map<String, double> storeFees;
   final List<DeliveryLogEntry> log;
 
   factory _FoodDraft.fromData(FoodData data) {
@@ -1040,6 +1474,11 @@ class _FoodDraft {
         for (final e in data.assignments.entries)
           e.key: List<Assignment>.from(e.value),
       },
+      storeAssignments: <String, List<Assignment>>{
+        for (final e in data.storeAssignments.entries)
+          e.key: List<Assignment>.from(e.value),
+      },
+      storeFees: Map<String, double>.from(data.storeFees),
       log: List<DeliveryLogEntry>.from(data.log),
     );
   }

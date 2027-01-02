@@ -3516,6 +3516,16 @@ class _FoodRestaurantFormState extends State<_FoodRestaurantForm> {
     );
     _phone = TextEditingController(text: asString(r['phone']));
     _address = TextEditingController(text: asString(r['address']));
+    final existingCity = asString(r['city'] ?? r['area'] ?? r['zone']).trim();
+    String inferred = existingCity;
+    if (inferred.isEmpty) {
+      final addr = asString(r['address']).trim();
+      for (final sep in const ['—', '–', '-', '|']) {
+        final i = addr.indexOf(sep);
+        if (i > 0) { inferred = addr.substring(i + sep.length).trim(); break; }
+      }
+    }
+    _city = TextEditingController(text: inferred);
     _rating = TextEditingController(
       text: r['rating'] == null ? '4.5' : moreText(r['rating']),
     );
@@ -3534,6 +3544,7 @@ class _FoodRestaurantFormState extends State<_FoodRestaurantForm> {
     _image.dispose();
     _phone.dispose();
     _address.dispose();
+    _city.dispose();
     _rating.dispose();
     _delivery.dispose();
     _order.dispose();
@@ -3565,6 +3576,7 @@ class _FoodRestaurantFormState extends State<_FoodRestaurantForm> {
       'image': image,
       'phone': _phone.text.trim(),
       'address': _address.text.trim(),
+      'city': _city.text.trim(),
       'rating': rating,
       'deliveryTime': _delivery.text.trim(),
       'section': _section,
@@ -3718,6 +3730,12 @@ class _FoodRestaurantFormState extends State<_FoodRestaurantForm> {
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 10),
+        MoreInput(
+          controller: _city,
+          label: 'المدينة / المنطقة (مهم للتعيين والتسعير)',
+          hint: 'مثال: المنصورة / كريتر / البريقة',
         ),
         const SizedBox(height: 10),
         Row(

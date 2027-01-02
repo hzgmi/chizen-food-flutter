@@ -9,9 +9,10 @@ import '../cities/cities_view.dart';
 import '../dashboard/dashboard_view.dart';
 import '../drivers/drivers_view.dart';
 import '../food_hub/food_hub_page.dart';
+import '../orders/orders_view.dart';
 import '../settings/settings_view.dart';
 
-enum FoodTab { dashboard, foodHub, drivers, cities, activity, settings }
+enum FoodTab { dashboard, orders, foodHub, drivers, cities, activity, settings }
 
 class _NavMeta {
   const _NavMeta(
@@ -33,6 +34,7 @@ class _NavMeta {
 
 const List<_NavMeta> _allNav = [
   _NavMeta(FoodTab.dashboard, 'الرئيسية', Icons.space_dashboard_outlined, Icons.space_dashboard_rounded),
+  _NavMeta(FoodTab.orders, 'طلبات شيزن', Icons.receipt_long_outlined, Icons.receipt_long_rounded, shortLabel: 'الطلبات'),
   _NavMeta(FoodTab.foodHub, 'شيزن فود', Icons.storefront_outlined, Icons.storefront_rounded, shortLabel: 'شيزن فود'),
   _NavMeta(FoodTab.drivers, 'السواقين', Icons.sports_motorsports_outlined, Icons.sports_motorsports_rounded),
   _NavMeta(FoodTab.cities, 'المدن والتوصيل', Icons.location_city_outlined, Icons.location_city_rounded, shortLabel: 'التوصيل'),
@@ -96,6 +98,8 @@ class _FoodShellState extends State<FoodShell> {
     switch (tab) {
       case FoodTab.dashboard:
         return DashboardView(onNavigate: _go);
+      case FoodTab.orders:
+        return const OrdersView();
       case FoodTab.foodHub:
         return const FoodHubPage();
       case FoodTab.drivers:
@@ -117,6 +121,7 @@ class _FoodShellState extends State<FoodShell> {
     final currentIdx = nav.indexWhere((n) => n.tab == _tab);
     final activeTab = currentIdx < 0 ? nav.first.tab : _tab;
     final badges = <FoodTab, int>{
+      FoodTab.orders: c.pendingFoodOrders.where((o) => !o.isDispatched).length,
       FoodTab.drivers: c.drivers.length,
       FoodTab.cities: c.uncoveredCities.length,
     };
